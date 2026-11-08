@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">An oversized quotation mark with typeset lines</title>
+  <rect width="1600" height="1000" fill="#f3eee4"/>
+  <text x="120" y="560" fill="#a6492a" font-family="Georgia, 'Times New Roman', serif" font-size="780" letter-spacing="-30">“</text>
+  <path d="M780 260H1440" stroke="#1b1a17" stroke-width="2"/>
+  <path d="M780 360H1440" stroke="#1b1a17" stroke-width="1" stroke-opacity=".2"/>
+  <path d="M780 460H1440" stroke="#1b1a17" stroke-width="1" stroke-opacity=".2"/>
+  <path d="M780 560H1440" stroke="#1b1a17" stroke-width="1" stroke-opacity=".2"/>
+  <path d="M780 660H1230" stroke="#1b1a17" stroke-width="1" stroke-opacity=".2"/>
+  <rect x="780" y="740" width="170" height="78" fill="#1b1a17"/>
+  <text x="806" y="790" fill="#f3eee4" font-family="Arial, Helvetica, sans-serif" font-size="18" letter-spacing="5">READ SLOWLY</text>
+  <text x="120" y="900" fill="#1b1a17" font-family="Georgia, 'Times New Roman', serif" font-size="38" font-style="italic">For the reader who stays.</text>
+</svg>

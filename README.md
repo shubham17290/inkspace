@@ -1,36 +1,227 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# InkSpace
 
-## Getting Started
+An independent editorial space for considered writing. InkSpace is a complete,
+working MVP blogging platform built with Next.js (App Router), TypeScript,
+Tailwind CSS, Prisma/PostgreSQL, Auth.js, and Cloudinary cover uploads.
 
-First, run the development server:
+Public readers can browse published stories, search, and filter by category.
+Signed-in writers can draft, publish, edit, unpublish, and delete their own
+stories from a private writer's desk.
+
+## What's included
+
+- **Pages:** `/` (home), `/blog/[slug]` (article reading), `/login`,
+  `/register`, `/dashboard`, `/dashboard/new`, `/dashboard/edit/[id]`.
+- **Auth:** registration with duplicate-email handling, credentials login,
+  logout, and protected routes that redirect to `/login?callbackUrl=…`.
+- **Authoring:** TipTap rich-text editor (bold, italic, underline,
+  strikethrough, headings, lists, blockquote, code block, divider, undo/redo),
+  title-to-slug generation with manual override, duplicate-slug prevention
+  (`-2`, `-3`, … suffixes), category selection, and cover images.
+- **Publishing model:** drafts are private — a draft's public URL returns 404,
+  even for its author. Publishing sets `publishedAt`; unpublishing returns the
+  story to drafts. Only the author can edit or delete a story.
+- **Safety:** every write is validated server-side with Zod, content is
+  sanitized with `sanitize-html` before storage and again before rendering,
+  and cover URLs must be `http(s)`.
+- **Presentation:** warm paper palette with a terracotta accent, editorial
+  typography (Fraunces / Inter / Newsreader), loading, error, and 404 states,
+  and responsive layouts verified down to 390px.
+
+Intentionally out of scope for the MVP: comments, likes, followers,
+notifications, payments, AI features, and analytics.
+
+## Folder structure
+
+```
+app/
+  (site)/               public routes: home `/(home)`, article detail, layouts
+  (auth)/               login / register
+  (dashboard)/          writer's desk
+  (editor)/             new / edit article
+  api/auth/[...nextauth]/  Auth.js handler
+  api/upload/           authenticated Cloudinary cover uploads
+actions/                server actions (auth, blog CRUD)
+components/
+  blog-card, blog-cover, author-avatar, empty-state, logo
+  site-header, site-footer, user-menu, not-found-message
+  auth/                 login & register forms
+  dashboard/            blog rows, delete confirmation
+  editor/               blog editor, rich-text editor, cover uploader
+  ui/                   shadcn-style primitives (Button, Input, Dialog, …)
+lib/
+  blogs.ts, dashboard.ts, prisma.ts, session.ts, slug.ts, content.ts,
+  cloudinary.ts, url.ts, auth-redirect.ts, constants.ts, format.ts
+  validations/          Zod schemas for auth and blogs
+prisma/
+  schema.prisma         User / Blog models
+  seed.ts               idempotent demo content
+public/covers/          local SVG cover art for seeded stories
+tests/                  domain tests (slug, validation, sanitization)
+```
+
+## Prerequisites
+
+- Node.js 20+ and npm
+- Docker (for the local PostgreSQL container) — or any PostgreSQL 16+ server
+- A Cloudinary account (optional, for file uploads; URL covers work without it)
+
+## Setup
+
+```bash
+git clone <your-repo-url>
+cd "blogging application"
+npm install
+```
+
+### 1. Start PostgreSQL
+
+This project runs a dedicated Docker container on port **5433** so it never
+clashes with a host-installed PostgreSQL:
+
+```bash
+docker run -d --name inkspace-postgres \
+  -e POSTGRES_USER=inkspace \
+  -e POSTGRES_PASSWORD=inkspace_dev_password \
+  -e POSTGRES_DB=inkspace \
+  -p 5433:5432 postgres:16
+```
+
+If you already started it, just check it is running with `docker ps`.
+(Using your own PostgreSQL instead? Point `DATABASE_URL` at it — see
+`.env.example`.)
+
+### 2. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Fill in `.env` (never commit real secrets):
+
+| Variable | Required | What it does |
+|---|---|---|
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `AUTH_SECRET` | Yes | Signs Auth.js JWT sessions. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `AUTH_TRUST_HOST` | Yes locally | Set `true` for local development |
+| `NEXT_PUBLIC_APP_URL` | Yes | Public URL of the app (`http://localhost:3000` locally) |
+| `CLOUDINARY_CLOUD_NAME` | No | Enables file uploads for covers |
+| `CLOUDINARY_API_KEY` | No | Enables file uploads for covers |
+| `CLOUDINARY_API_SECRET` | No | Enables file uploads for covers |
+
+### 3. Create the database schema
+
+```bash
+npx prisma migrate dev --name init
+```
+
+### 4. Seed demo content
+
+```bash
+npm run db:seed
+```
+
+The seeder is idempotent — re-running it refreshes the demo data without
+duplicating users or stories. It creates two authors, six published stories,
+and two drafts.
+
+**Demo accounts** (also shown on the sign-in page):
+
+| Email | Password | Published | Drafts |
+|---|---|---|---|
+| `demo@inkspace.blog` | `inkspace123` | 4 | 2 |
+| `elias@inkspace.blog` | `inkspace123` | 2 | 0 |
+
+### 5. Run the app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). To try the production
+build instead:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run build
+npm start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How it works
 
-## Learn More
+- **Reads** are server components: the homepage and article page query only
+  `PUBLISHED` stories, and a draft slug falls through to the 404 page.
+- **Writes** are server actions (`actions/blog.ts`). Each one re-checks the
+  session, verifies the blog belongs to the caller, sanitizes content, and
+  resolves a unique slug before touching the database. Unauthenticated calls
+  return an error and never write.
+- **Auth** is Auth.js credentials with bcrypt (cost 12) password hashing and
+  30-day JWT sessions. Callback URLs are validated to keep redirects local.
+- **Covers:** with Cloudinary credentials configured, authors can upload a
+  file (JPG/PNG/WebP/GIF, ≤ 5 MB) through `app/api/upload`. Without
+  credentials the uploader explains that and offers a paste-a-URL fallback;
+  publishing works either way. Seeded stories use local SVG cover art.
 
-To learn more about Next.js, take a look at the following resources:
+## Testing
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm test            # domain tests — slug, validation, sanitization
+npm run lint        # ESLint
+npm run typecheck   # TypeScript
+npm run build       # production build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Report (verified 2026-11-08)
 
-## Deploy on Vercel
+**Automated checks**
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `npm test` — 34/34 passing (slug normalization/uniqueness, auth & blog
+  validation, HTML sanitization, safe callback URLs).
+- `npm run lint` — clean (0 errors; the single `no-img-element` warning for
+  remote cover images is documented in `blog-cover.tsx`).
+- `npm run typecheck` — passes.
+- `npm run build` — succeeds; all routes build (10 routes, production server
+  serves the same pages).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Browser testing (agent-browser + Chrome, against the production build)**
+
+- Homepage renders featured article + latest grid from seeded data.
+- Search (`?q=attention` → 5 matches), category filter (`?category=Culture`
+  → 2 stories), and empty-search state (0 stories + clear-filters) all work.
+- Article page renders title, cover, author, date, and full sanitized content;
+  draft slug `/blog/on-editing-your-own-work` returns the 404 page in the
+  browser and HTTP 404 from the production server.
+- Demo login reaches `/dashboard`; a fresh registration reaches an empty
+  dashboard; duplicate-email registration shows "An account with this email
+  already exists."
+- Full CRUD round-trip with a new story: create → save draft → confirmed
+  private (public URL 404s) → publish → visible publicly → edit title →
+  move to drafts → public URL 404s again → delete with confirmation.
+- Slug dedupe: requesting `the-quiet-web` minted `/blog/the-quiet-web-2`.
+- Ownership: Elias could not open Mira's draft editor (404 in browser and
+  HTTP 404 via fetch) and his dashboard lists only his 2 stories. Test
+  accounts created during QA were removed afterwards; the database holds
+  only the seeded 2 authors / 8 stories.
+- Logout returns to the homepage with Sign in / Start writing buttons.
+- Accessibility audit (axe-core, WCAG 2A/AA) on the homepage: 0 violations.
+
+**Responsive screenshots reviewed**
+
+| Viewport | Pages checked | Result |
+|---|---|---|
+| 1440px desktop | home, article, dashboard, editor | Clean editorial layout |
+| 768px tablet | home | Two-column grid, desktop nav |
+| 390px mobile | home, article, dashboard, editor, mobile menu | Single column, hamburger menu, sticky Save/Publish bar; no overlaps |
+
+## Known limitations
+
+- **Cloudinary uploads need credentials.** Until the three Cloudinary env
+  variables are set, file uploads are disabled and the editor falls back to
+  pasting an `http(s)` image URL (verified working).
+- **Covers are plain `<img>` elements** because remote cover hosts are not
+  known at build time; they are lazy-loaded below the fold.
+- **No email verification or password reset.** Registration signs you in
+  immediately; account recovery is out of MVP scope.
+- **Dev/prod styling parity:** the production build is the tested target;
+  `npm run dev` works identically but with slower first compiles.
+- **Single-page server rendering:** the homepage lists up to 31 published
+  stories; pagination is not needed at MVP scale.

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Concentric ink arcs on a sage field</title>
+  <rect width="1600" height="1000" fill="#d7dccb"/>
+  <g fill="none" stroke="#1b1a17" stroke-width="2.5">
+    <circle cx="1190" cy="760" r="130"/>
+    <circle cx="1190" cy="760" r="230"/>
+    <circle cx="1190" cy="760" r="330"/>
+    <circle cx="1190" cy="760" r="430"/>
+    <circle cx="1190" cy="760" r="530"/>
+    <circle cx="1190" cy="760" r="630"/>
+  </g>
+  <rect x="150" y="150" width="58" height="58" fill="#1b1a17"/>
+  <text x="150" y="280" fill="#1b1a17" font-family="Arial, Helvetica, sans-serif" font-size="20" letter-spacing="7">FIELD NOTES NO. 02</text>
+  <text x="150" y="800" fill="#1b1a17" font-family="Georgia, 'Times New Roman', serif" font-size="112" letter-spacing="-5">The quiet web</text>
+  <text x="150" y="858" fill="#1b1a17" fill-opacity=".6" font-family="Arial, Helvetica, sans-serif" font-size="19" letter-spacing="9">CULTURE / THE COMMON SPACE</text>
+  <circle cx="1330" cy="190" r="10" fill="#a6492a"/>
+</svg>

@@ -46,10 +46,10 @@
 
 **Files:** `lib/slug.ts`, `lib/validations/auth.ts`, `lib/validations/blog.ts`, `lib/sanitize.ts`, `tests/*.test.ts`.
 
-- [ ] Write failing tests for slug normalization/uniqueness, auth validation, blog validation, and HTML sanitization.
-- [ ] Run tests and confirm expected failures.
-- [ ] Implement minimal domain logic until tests pass.
-- [ ] Run full test suite.
+- [x] Write failing tests for slug normalization/uniqueness, auth validation, blog validation, and HTML sanitization.
+- [x] Run tests and confirm expected failures.
+- [x] Implement minimal domain logic until tests pass.
+- [x] Run full test suite.
 
 **Verify:** `npm test` green.
 
@@ -57,10 +57,10 @@
 
 **Files:** `app/(site)/layout.tsx`, `app/(site)/page.tsx`, `app/(site)/blog/[slug]/page.tsx`, components for header/footer/cards/search/category, loading/error/not-found.
 
-- [ ] Implement header/footer and responsive navigation.
-- [ ] Implement homepage with featured article, latest grid, search, category filters, empty states.
-- [ ] Implement blog detail with published-only query, metadata, sanitized rendering.
-- [ ] Add loading, error, 404 states.
+- [x] Implement header/footer and responsive navigation.
+- [x] Implement homepage with featured article, latest grid, search, category filters, empty states.
+- [x] Implement blog detail with published-only query, metadata, sanitized rendering.
+- [x] Add loading, error, 404 states.
 
 **Verify:** Public pages render seeded data; draft slug returns 404; `npm run build` succeeds.
 
@@ -68,10 +68,10 @@
 
 **Files:** `auth.ts`, `actions/auth.ts`, `app/api/auth/[...nextauth]/route.ts`, `app/(auth)/login/page.tsx`, `app/(auth)/register/page.tsx`, auth components, `types/next-auth.d.ts`.
 
-- [ ] Implement Auth.js credentials configuration and session typing.
-- [ ] Implement registration server action with validation, normalization, hashing, duplicate handling.
-- [ ] Implement login/register UI with pending/error states.
-- [ ] Implement sign out and protected-session checks.
+- [x] Implement Auth.js credentials configuration and session typing.
+- [x] Implement registration server action with validation, normalization, hashing, duplicate handling.
+- [x] Implement login/register UI with pending/error states.
+- [x] Implement sign out and protected-session checks.
 
 **Verify:** Register, login, logout, wrong-password, duplicate-email flows work in browser.
 
@@ -79,10 +79,10 @@
 
 **Files:** `app/(dashboard)/layout.tsx`, `app/(dashboard)/dashboard/page.tsx`, dashboard components, `actions/blog.ts` delete.
 
-- [ ] Enforce dashboard authentication.
-- [ ] Show user details, counts, published/draft tabs, post rows.
-- [ ] Implement ownership-checked deletion with confirmation and empty states.
-- [ ] Add dashboard loading/error states.
+- [x] Enforce dashboard authentication.
+- [x] Show user details, counts, published/draft tabs, post rows.
+- [x] Implement ownership-checked deletion with confirmation and empty states.
+- [x] Add dashboard loading/error states.
 
 **Verify:** Only own posts listed; delete works; unauthenticated redirects to login.
 
@@ -90,11 +90,11 @@
 
 **Files:** `app/(dashboard)/dashboard/new/page.tsx`, `app/(dashboard)/dashboard/edit/[id]/page.tsx`, editor components, `app/api/upload/route.ts`, `lib/cloudinary.ts`, blog create/update actions.
 
-- [ ] Build rich text editor with toolbar and word count.
-- [ ] Add title→slug generation, manual slug editing, duplicate prevention.
-- [ ] Add cover upload via Cloudinary with URL fallback and validation.
-- [ ] Implement create/update server actions with sanitization and authorization.
-- [ ] Wire save-draft, publish, update-published, move-to-draft flows.
+- [x] Build rich text editor with toolbar and word count.
+- [x] Add title→slug generation, manual slug editing, duplicate prevention.
+- [x] Add cover upload via Cloudinary with URL fallback and validation.
+- [x] Implement create/update server actions with sanitization and authorization.
+- [x] Wire save-draft, publish, update-published, move-to-draft flows.
 
 **Verify:** Create draft, edit, publish, view public, unpublish, delete. Non-owner gets 404.
 
@@ -102,16 +102,17 @@
 
 **Files:** `prisma/seed.ts`, local cover SVGs, `README.md`, `.env.example`.
 
-- [ ] Seed demo authors, published posts, and drafts with local cover art.
-- [ ] Write complete setup/migration/run/test documentation and limitations.
-- [ ] Run tests, lint, typecheck, production build.
-- [ ] Browser-test desktop/tablet/mobile plus auth/CRUD/authorization paths.
-- [ ] Fix defects found and re-run verification.
+- [x] Seed demo authors, published posts, and drafts with local cover art.
+- [x] Write complete setup/migration/run/test documentation and limitations.
+- [x] Run tests, lint, typecheck, production build.
+- [x] Browser-test desktop/tablet/mobile plus auth/CRUD/authorization paths.
+- [x] Fix defects found and re-run verification.
 
 **Verify:** `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` all green; screenshots reviewed at 1440px, 768px, 390px.
 
 ## Ledger
 
-- Default demo credentials: `demo@inkspace.blog` / `inkspace123`.
+- Default demo credentials: `demo@inkspace.blog` / `inkspace123` (plus `elias@inkspace.blog` / `inkspace123`).
 - Cloudinary is configured through server env; local cover URL fallback keeps publishing functional before credentials are added.
 - Local PostgreSQL runs on port 5433 in Docker to avoid clashes with any host installation.
+- Final verification (2026-11-08, production build): `npm test` 34/34, `npm run lint` clean, `npm run typecheck` green, `npm run build` green; browser QA covered auth, full CRUD, draft privacy (404), ownership isolation (404 for non-owner), slug dedupe, search/category filters, logout, and responsive layouts at 1440/768/390px; axe-core audit 0 violations. QA-created test data was removed; DB holds only seeded content (2 authors, 6 published, 2 drafts).
