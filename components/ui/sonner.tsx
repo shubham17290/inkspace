@@ -8,7 +8,8 @@ function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme="light"
-      position="bottom-right"
+      position="bottom-center"
+      gap={12}
       closeButton
       toastOptions={{
         classNames: {

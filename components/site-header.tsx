@@ -104,7 +104,7 @@ export function SiteHeader({ user }: SiteHeaderProps) {
       </div>
 
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
-        <DialogContent className="top-[88px] max-w-[calc(100%-2.5rem)] translate-y-0 p-5 md:hidden">
+        <DialogContent className="top-[88px] max-h-[calc(100dvh-108px)] max-w-[calc(100%-2rem)] translate-y-0 overflow-y-auto p-5 sm:max-w-[calc(100%-2.5rem)] md:hidden">
           <DialogTitle className="sr-only">Menu</DialogTitle>
           <DialogDescription className="sr-only">
             Browse InkSpace and manage your account.

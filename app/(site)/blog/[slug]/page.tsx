@@ -96,15 +96,15 @@ export default async function BlogPage({ params }: BlogPageProps) {
             </span>
           </div>
 
-          <h1 className="mt-5 font-serif text-[clamp(2.65rem,5.2vw,4.55rem)] font-semibold leading-[0.99] tracking-[-0.05em] text-ink">
+          <h1 className="mt-5 break-words font-serif text-[clamp(2rem,6vw,4.55rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-ink">
             {blog.title}
           </h1>
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-b border-line pb-7">
-            <div className="flex items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line pb-7">
+            <div className="flex min-w-0 items-center gap-3">
               <AuthorAvatar name={blog.author.name} size="md" />
-              <div className="text-[13px] leading-tight">
-                <p className="font-medium text-ink">{blog.author.name}</p>
+              <div className="min-w-0 text-[13px] leading-tight">
+                <p className="truncate font-medium text-ink">{blog.author.name}</p>
                 <p className="mt-1 text-muted">
                   Published {formatDate(publishedOn, "MMMM d, yyyy")}
                 </p>
@@ -118,8 +118,8 @@ export default async function BlogPage({ params }: BlogPageProps) {
       </header>
 
       {blog.coverImage ? (
-        <div className="shell mt-8 md:mt-10">
-          <div className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-line">
+        <figure className="shell mt-8 md:mt-10">
+          <div className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-line bg-secondary">
             <BlogCover
               src={blog.coverImage}
               alt={blog.title}
@@ -127,21 +127,21 @@ export default async function BlogPage({ params }: BlogPageProps) {
               className="aspect-[16/9] w-full"
             />
           </div>
-        </div>
+        </figure>
       ) : null}
 
-      <div className="shell mt-11 md:mt-16">
+      <div className="shell mt-10 md:mt-14">
         <div
-          className="article-prose mx-auto max-w-[680px]"
+          className="article-prose mx-auto min-w-0 max-w-[680px]"
           dangerouslySetInnerHTML={{ __html: safeContent }}
         />
 
-        <div className="mx-auto mt-14 max-w-[680px] border-t border-line pt-7">
-          <div className="flex flex-wrap items-center justify-between gap-5">
-            <div className="flex items-center gap-3">
+        <div className="mx-auto mt-12 max-w-[680px] border-t border-line pt-7 md:mt-14">
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-4">
+            <div className="flex min-w-0 items-center gap-3">
               <AuthorAvatar name={blog.author.name} size="md" />
-              <div className="text-[13px] leading-tight">
-                <p className="font-medium text-ink">
+              <div className="min-w-0 text-[13px] leading-tight">
+                <p className="truncate font-medium text-ink">
                   Written by {blog.author.name}
                 </p>
                 <p className="mt-1 text-muted">

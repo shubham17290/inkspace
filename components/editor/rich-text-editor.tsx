@@ -57,7 +57,7 @@ function ToolbarButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-35",
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-35",
         active && "bg-ink text-paper hover:bg-ink hover:text-paper",
       )}
     >
@@ -109,9 +109,9 @@ export function RichTextEditor({
   });
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-2 py-1.5">
+        <div className="flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-line px-2 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="toolbar" aria-label="Text formatting">
           {editor ? (
             <>
               <ToolbarButton
@@ -143,7 +143,7 @@ export function RichTextEditor({
                 <Strikethrough className="size-3.5" />
               </ToolbarButton>
 
-              <span className="mx-1 h-5 w-px bg-line" />
+              <span className="mx-1 h-5 w-px shrink-0 bg-line" />
 
               <ToolbarButton
                 label="Heading 2"
@@ -164,7 +164,7 @@ export function RichTextEditor({
                 <Heading3 className="size-4" />
               </ToolbarButton>
 
-              <span className="mx-1 h-5 w-px bg-line" />
+              <span className="mx-1 h-5 w-px shrink-0 bg-line" />
 
               <ToolbarButton
                 label="Bullet list"
@@ -211,7 +211,7 @@ export function RichTextEditor({
                 <Minus className="size-4" />
               </ToolbarButton>
 
-              <span className="mx-1 h-5 w-px bg-line" />
+              <span className="mx-1 h-5 w-px shrink-0 bg-line" />
 
               <ToolbarButton
                 label="Undo"
@@ -238,11 +238,11 @@ export function RichTextEditor({
           )}
         </div>
 
-        <div className="px-5 py-6 sm:px-7 sm:py-8">
+        <div className="min-w-0 px-4 py-5 sm:px-7 sm:py-8">
           <EditorContent editor={editor} />
         </div>
 
-        <div className="flex items-center justify-between border-t border-line px-5 py-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-muted sm:px-7">
+        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-muted sm:px-7">
           <span>{wordCount} {wordCount === 1 ? "word" : "words"}</span>
           <span>Rich text</span>
         </div>

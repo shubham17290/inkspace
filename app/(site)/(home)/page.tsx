@@ -74,14 +74,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   return (
     <>
       <section className="border-b border-line">
-        <div className="shell grid gap-12 py-14 md:py-18 lg:grid-cols-[0.88fr_1.12fr] lg:gap-16 lg:py-24">
-          <div className="flex flex-col justify-center">
+        <div className="shell grid min-w-0 gap-10 py-12 sm:gap-12 md:py-16 lg:grid-cols-[0.88fr_1.12fr] lg:gap-16 lg:py-20">
+          <div className="flex min-w-0 flex-col justify-center">
             <div className="flex items-center gap-3 animate-rise">
               <span className="h-px w-10 bg-accent" />
               <p className="eyebrow text-accent">An independent editorial space</p>
             </div>
 
-            <h1 className="mt-6 animate-rise font-serif text-[clamp(3.1rem,6vw,5.35rem)] font-semibold leading-[0.94] tracking-[-0.055em] text-ink">
+            <h1 className="mt-6 animate-rise break-words font-serif text-[clamp(2.5rem,8vw,5.35rem)] font-semibold leading-[0.96] tracking-[-0.055em] text-ink">
               Ideas worth{" "}
               <span className="font-medium italic text-accent">slowing</span>{" "}
               down for.
@@ -178,11 +178,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </form>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Link
             href={buildHomeHref(query, "")}
+            aria-current={!category ? "page" : undefined}
             className={cn(
-              "rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors",
+              "shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-paper",
               !category
                 ? "border-ink bg-ink text-paper"
                 : "border-line bg-transparent text-muted hover:border-line-strong hover:text-ink",
@@ -194,8 +195,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             <Link
               key={item}
               href={buildHomeHref(query, item)}
+              aria-current={category === item ? "page" : undefined}
               className={cn(
-                "rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors",
+                "shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-paper",
                 category === item
                   ? "border-ink bg-ink text-paper"
                   : "border-line bg-transparent text-muted hover:border-line-strong hover:text-ink",
@@ -215,7 +217,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
 
         {latest.length > 0 ? (
-          <div className="mt-10 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-10 grid min-w-0 gap-x-6 gap-y-10 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-12 lg:grid-cols-3">
             {latest.map((blog) => (
               <BlogCard key={blog.id} blog={blog} />
             ))}

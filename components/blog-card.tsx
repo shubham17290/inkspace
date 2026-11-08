@@ -15,29 +15,29 @@ export function BlogCard({ blog, priority = false }: BlogCardProps) {
   const publishedOn = blog.publishedAt ?? blog.createdAt;
 
   return (
-    <article className="group">
+    <article className="group min-w-0">
       <Link
         href={`/blog/${blog.slug}`}
-        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
+        className="block min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
       >
         <div className="overflow-hidden rounded-lg border border-line bg-secondary">
           <BlogCover
             src={blog.coverImage}
             alt={blog.title}
             priority={priority}
-            className="aspect-[4/3] w-full [&_img]:transition-transform [&_img]:duration-500 [&_img]:ease-out group-hover:[&_img]:scale-[1.025]"
+            className="aspect-[16/10] w-full [&_img]:transition-transform [&_img]:duration-500 [&_img]:ease-out group-hover:[&_img]:scale-[1.025]"
           />
         </div>
 
-        <div className="mt-4 flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.16em]">
+        <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
           <span className="text-accent">{blog.category}</span>
-          <span className="size-[3px] rounded-full bg-line-strong" />
+          <span className="size-[3px] shrink-0 rounded-full bg-line-strong" />
           <span className="text-muted">
             {getReadingTimeMinutes(blog.content)} min read
           </span>
         </div>
 
-        <h3 className="mt-2.5 font-serif text-[1.42rem] font-semibold leading-[1.2] tracking-[-0.025em] text-ink decoration-accent/40 decoration-1 underline-offset-4 group-hover:underline">
+        <h3 className="mt-2.5 break-words font-serif text-[1.35rem] font-semibold leading-[1.2] tracking-[-0.025em] text-ink decoration-accent/40 decoration-1 underline-offset-4 group-hover:underline">
           {blog.title}
         </h3>
 
@@ -52,7 +52,7 @@ export function BlogCard({ blog, priority = false }: BlogCardProps) {
               size="sm"
               className="border-line bg-transparent"
             />
-            <span className="truncate text-[12px] font-medium text-ink-soft">
+            <span className="min-w-0 truncate text-[12px] font-medium text-ink-soft">
               {blog.author.name}
             </span>
           </div>
@@ -69,15 +69,15 @@ export function FeaturedArticle({ blog }: { blog: PublicBlog }) {
   const publishedOn = blog.publishedAt ?? blog.createdAt;
 
   return (
-    <article className="group">
+    <article className="group min-w-0">
       <div className="mb-5 flex items-center gap-3">
-        <span className="h-px w-8 bg-line-strong" />
+        <span className="h-px w-8 shrink-0 bg-line-strong" />
         <span className="eyebrow text-accent">Featured story</span>
       </div>
 
       <Link
         href={`/blog/${blog.slug}`}
-        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
+        className="block min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
       >
         <div className="overflow-hidden rounded-xl border border-line">
           <BlogCover
@@ -89,15 +89,15 @@ export function FeaturedArticle({ blog }: { blog: PublicBlog }) {
         </div>
 
         <div className="pt-6">
-          <div className="flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.16em]">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
             <span className="text-accent">{blog.category}</span>
-            <span className="size-[3px] rounded-full bg-line-strong" />
+            <span className="size-[3px] shrink-0 rounded-full bg-line-strong" />
             <span className="text-muted">
               {getReadingTimeMinutes(blog.content)} min read
             </span>
           </div>
 
-          <h2 className="mt-3 font-serif text-[clamp(1.9rem,3.3vw,2.9rem)] font-semibold leading-[1.06] tracking-[-0.04em] text-ink decoration-accent/40 decoration-1 underline-offset-[6px] group-hover:underline">
+          <h2 className="mt-3 break-words font-serif text-[clamp(1.75rem,4vw,2.9rem)] font-semibold leading-[1.08] tracking-[-0.04em] text-ink decoration-accent/40 decoration-1 underline-offset-[6px] group-hover:underline">
             {blog.title}
           </h2>
 
@@ -105,15 +105,15 @@ export function FeaturedArticle({ blog }: { blog: PublicBlog }) {
             {getExcerpt(blog.content, 170)}
           </p>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
-            <div className="flex items-center gap-2.5">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line pt-4">
+            <div className="flex min-w-0 items-center gap-2.5">
               <AuthorAvatar
                 name={blog.author.name}
                 size="sm"
                 className="border-line bg-transparent"
               />
-              <div className="text-[12px] leading-tight">
-                <p className="font-medium text-ink">{blog.author.name}</p>
+              <div className="min-w-0 text-[12px] leading-tight">
+                <p className="truncate font-medium text-ink">{blog.author.name}</p>
                 <p className="mt-0.5 text-muted">{formatDate(publishedOn)}</p>
               </div>
             </div>

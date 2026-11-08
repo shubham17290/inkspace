@@ -312,7 +312,7 @@ export function BlogEditor({
               disabled={saving !== null}
               aria-invalid={Boolean(fieldErrors.title)}
               aria-describedby={fieldErrors.title ? "title-error" : undefined}
-              className="block w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-serif text-[2.15rem] font-semibold leading-[1.06] tracking-[-0.045em] text-ink outline-none placeholder:text-muted/35 focus:outline-none focus-visible:outline-none sm:text-[2.8rem] lg:text-[3.15rem]"
+              className="block w-full max-w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-serif text-[clamp(1.7rem,6vw,3.15rem)] font-semibold leading-[1.08] tracking-[-0.045em] text-ink outline-none placeholder:text-muted/35 focus:outline-none focus-visible:outline-none"
             />
             {fieldErrors.title ? (
               <p id="title-error" className="field-error">
@@ -320,8 +320,8 @@ export function BlogEditor({
               </p>
             ) : null}
 
-            <div className="mt-5">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="mt-5 min-w-0">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-mono text-[11px] text-muted">/blog/</span>
                 <input
                   aria-label="Article URL slug"

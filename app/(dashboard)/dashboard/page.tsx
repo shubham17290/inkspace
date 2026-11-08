@@ -54,7 +54,7 @@ export default async function DashboardPage({
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
             <div>
               <p className="eyebrow">Writer&apos;s desk</p>
-              <h1 className="mt-3 font-serif text-[clamp(2.2rem,4.2vw,3.5rem)] font-semibold leading-[1.02] tracking-[-0.045em] text-ink">
+              <h1 className="mt-3 break-words font-serif text-[clamp(1.9rem,6vw,3.5rem)] font-semibold leading-[1.04] tracking-[-0.045em] text-ink">
                 Welcome back, {firstName}.
               </h1>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
@@ -62,9 +62,9 @@ export default async function DashboardPage({
                 in one quiet place.
               </p>
             </div>
-            <Button asChild size="lg" className="w-fit shrink-0">
+            <Button asChild size="lg" className="w-full shrink-0 sm:w-fit">
               <Link href="/dashboard/new">
-                <Plus className="size-4" />
+                <Plus className="size-4" aria-hidden="true" />
                 New article
               </Link>
             </Button>
@@ -111,7 +111,7 @@ export default async function DashboardPage({
       <div className="shell py-9 md:py-12">
         <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_292px] lg:gap-14">
           <div>
-            <div className="flex items-center gap-6 border-b border-line">
+            <div className="flex items-center gap-6 overflow-x-auto border-b border-line" role="tablist" aria-label="Blog status">
               {(
                 [
                   { key: "published", label: "Published", count: published.length },

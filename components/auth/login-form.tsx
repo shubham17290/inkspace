@@ -75,7 +75,7 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
     <div>
       <div className="mb-8">
         <p className="eyebrow">Welcome back</p>
-        <h1 className="mt-3 font-serif text-[2.6rem] font-semibold leading-[1.08] tracking-[-0.04em] text-ink">
+        <h1 className="mt-3 break-words font-serif text-[clamp(1.9rem,8vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.04em] text-ink">
           Return to your writing.
         </h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">

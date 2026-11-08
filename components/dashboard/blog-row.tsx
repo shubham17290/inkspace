@@ -20,7 +20,7 @@ export function BlogRow({ blog }: BlogRowProps) {
     : `Last edited ${formatDate(blog.updatedAt)}`;
 
   return (
-    <article className="flex items-start gap-4 py-5">
+    <article className="flex min-w-0 flex-col gap-4 py-5 sm:flex-row sm:items-start">
       <Link
         href={editHref}
         aria-label={`Edit ${blog.title}`}
@@ -58,7 +58,7 @@ export function BlogRow({ blog }: BlogRowProps) {
           <span className="text-[11px] text-muted">{dateLabel}</span>
         </div>
 
-        <h2 className="mt-2 font-serif text-[1.22rem] font-semibold leading-snug tracking-[-0.02em] text-ink">
+        <h2 className="mt-2 break-words font-serif text-[1.18rem] font-semibold leading-snug tracking-[-0.02em] text-ink">
           <Link
             href={titleHref}
             className="decoration-accent/40 decoration-1 underline-offset-4 transition-colors hover:text-accent hover:underline"
@@ -67,12 +67,12 @@ export function BlogRow({ blog }: BlogRowProps) {
           </Link>
         </h2>
 
-        <p className="mt-1 truncate text-[11px] text-muted/80">
+        <p className="mt-1 break-all text-[11px] text-muted/80">
           /blog/{blog.slug}
         </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
         {isPublished ? (
           <Button
             asChild

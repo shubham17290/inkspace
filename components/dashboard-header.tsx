@@ -28,9 +28,10 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
         <div className="flex items-center gap-2.5 sm:gap-3">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium text-muted transition-colors hover:bg-secondary hover:text-ink sm:px-3"
+            aria-label="View site"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium text-muted transition-colors hover:bg-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:px-3"
           >
-            <ArrowUpRight className="size-3.5" />
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">View site</span>
             <span className="sr-only sm:hidden">View site</span>
           </Link>
