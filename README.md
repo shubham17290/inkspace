@@ -77,7 +77,20 @@ npm install
 ### 1. Start PostgreSQL
 
 This project runs a dedicated Docker container on port **5433** so it never
-clashes with a host-installed PostgreSQL:
+clashes with a host-installed PostgreSQL. The recommended path is Compose
+(PostgreSQL 16, named volume `inkspace-pgdata`, healthcheck):
+
+```bash
+docker compose up -d
+docker compose ps   # wait for "(healthy)"
+```
+
+PostgreSQL credentials come from `POSTGRES_USER` / `POSTGRES_PASSWORD` /
+`POSTGRES_DB` / `POSTGRES_PORT` (defaults match `.env.example`; override the
+port to run a second database alongside an existing one). See
+`docs/development-setup.md` for the full fresh-environment runbook.
+
+The original ad-hoc container still works if you prefer it:
 
 ```bash
 docker run -d --name inkspace-postgres \
@@ -125,12 +138,12 @@ The seeder is idempotent — re-running it refreshes the demo data without
 duplicating users or stories. It creates two authors, six published stories,
 and two drafts.
 
-**Demo accounts** (also shown on the sign-in page):
+**Demo accounts** (dev-only; never use these in production):
 
 | Email | Password | Published | Drafts |
 |---|---|---|---|
-| `demo@inkspace.blog` | `inkspace123` | 4 | 2 |
-| `elias@inkspace.blog` | `inkspace123` | 2 | 0 |
+| `demo@inkspace.blog` | set `SEED_PASSWORD` in `.env`, otherwise generated randomly and printed once by the seeder | 4 | 2 |
+| `elias@inkspace.blog` | same `SEED_PASSWORD` (or the one generated value) | 2 | 0 |
 
 ### 5. Run the app
 

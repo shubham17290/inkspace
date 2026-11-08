@@ -1,0 +1,26 @@
+name: inkspace-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    # Distinct from the ad-hoc `inkspace-postgres` container to avoid
+    # clashes with an existing development database.
+    container_name: inkspace-postgres-dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-inkspace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inkspace_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-inkspace}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - inkspace-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-inkspace} -d ${POSTGRES_DB:-inkspace}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  inkspace-pgdata:

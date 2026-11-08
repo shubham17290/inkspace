@@ -181,17 +181,6 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
         </Button>
       </form>
 
-      <div className="mt-6 rounded-lg border border-line bg-surface/70 px-4 py-3.5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-          Demo account
-        </p>
-        <p className="mt-1.5 font-mono text-[12px] leading-relaxed text-ink-soft">
-          demo@inkspace.blog
-          <span className="mx-2 text-line-strong">/</span>
-          inkspace123
-        </p>
-      </div>
-
       <p className="mt-7 text-center text-sm text-muted">
         New to InkSpace?{" "}
         <Link

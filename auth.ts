@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { authRateLimiter } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validations/auth";
 
 const DUMMY_PASSWORD_HASH =
@@ -26,6 +27,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       authorize: async (credentials) => {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) {
+          return null;
+        }
+
+        // Server-side abuse protection: cap credential attempts per email.
+        // Failures stay generic so the response never reveals account state.
+        const attempt = authRateLimiter.hit(`login:${parsed.data.email}`);
+        if (!attempt.allowed) {
           return null;
         }
 

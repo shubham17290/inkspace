@@ -66,3 +66,31 @@ test("loginSchema rejects an empty password", () => {
 
   assert.equal(result.success, false);
 });
+
+test("loginSchema rejects a malformed email", () => {
+  const result = loginSchema.safeParse({
+    email: "not-an-email",
+    password: "a-good-password",
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("registerSchema rejects an oversized password", () => {
+  const result = registerSchema.safeParse({
+    name: "Mira Ellison",
+    email: "mira@example.com",
+    password: "a".repeat(73),
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("loginSchema rejects an oversized password", () => {
+  const result = loginSchema.safeParse({
+    email: "mira@example.com",
+    password: "a".repeat(73),
+  });
+
+  assert.equal(result.success, false);
+});

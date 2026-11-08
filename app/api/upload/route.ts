@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { canUploadCover } from "@/lib/content";
+import { verifyImageSignature } from "@/lib/image-signature";
+import { getRateLimitKey, createRateLimiter } from "@/lib/rate-limit";
 import {
   isCloudinaryConfigured,
   uploadCoverImage,
@@ -15,22 +17,15 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
 ]);
 
+// 60 uploads / 15 minutes / user.
+const uploadRateLimiter = createRateLimiter({ max: 60, windowMs: 15 * 60_000 });
+
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json(
       { error: "You need to sign in to upload an image." },
       { status: 401 },
-    );
-  }
-
-  if (!isCloudinaryConfigured()) {
-    return NextResponse.json(
-      {
-        error:
-          "Image uploads are not configured. Add your Cloudinary credentials or paste an image URL instead.",
-      },
-      { status: 503 },
     );
   }
 
@@ -67,8 +62,36 @@ export async function POST(request: Request) {
     );
   }
 
+  const rateKey = session.user.id ?? getRateLimitKey(request, "upload");
+  const attempt = uploadRateLimiter.hit(rateKey);
+  if (!attempt.allowed) {
+    return NextResponse.json(
+      { error: "Too many uploads in a short time. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(Math.ceil(attempt.retryAfterMs / 1000)) } },
+    );
+  }
+
+  // Verify the actual file bytes — file.type is client-supplied and may lie.
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const signature = verifyImageSignature(buffer, file.type);
+  if (!signature.ok) {
+    return NextResponse.json({ error: signature.message }, { status: 400 });
+  }
+
+  // Everything upstream (401/400/429) is validated before the environment
+  // gate: invalid files are rejected identically whether or not Cloudinary
+  // is configured, and valid files get the graceful 503 when it is not.
+  if (!isCloudinaryConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Image uploads are not configured. Add your Cloudinary credentials or paste an image URL instead.",
+      },
+      { status: 503 },
+    );
+  }
+
   try {
-    const buffer = Buffer.from(await file.arrayBuffer());
     const url = await uploadCoverImage(buffer);
     return NextResponse.json({ url });
   } catch (error) {

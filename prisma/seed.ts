@@ -1,10 +1,27 @@
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import { PrismaClient, type BlogStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
-const DEMO_PASSWORD = "inkspace123";
+// Safety: refuse to seed demo accounts in production.
+if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "1") {
+  console.error(
+    "Refusing to run demo seed in production. Set ALLOW_DEMO_SEED=1 only for a confirmed dev environment.",
+  );
+  process.exit(1);
+}
+
+// Dev-only demo password. Never hard-code a publicly known credential for
+// production: set SEED_PASSWORD in your local .env, otherwise a random
+// password is generated for this run and printed once to the console.
+const seedPasswordGenerated = !process.env.SEED_PASSWORD;
+const SEED_PASSWORD =
+  process.env.SEED_PASSWORD ??
+  randomBytes(12).toString("base64url").slice(0, 20);
+
+const DEMO_PASSWORD = SEED_PASSWORD;
 
 type SeedBlog = {
   title: string;
@@ -258,7 +275,9 @@ async function main() {
   console.log(
     `Seeded ${blogs.length} stories (${published} published, ${drafts} drafts) for ${Object.keys(authors).length} authors.`,
   );
-  console.log(`Demo login: demo@inkspace.blog / ${DEMO_PASSWORD}`);
+  console.log(
+    `Demo / local login: demo@inkspace.blog / ${DEMO_PASSWORD}${seedPasswordGenerated ? " (generated for this run — set SEED_PASSWORD to fix it)" : ""}`,
+  );
 }
 
 main()

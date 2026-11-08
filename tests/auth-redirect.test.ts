@@ -19,3 +19,9 @@ test("getSafeCallbackUrl rejects external and protocol-relative redirects", () =
   assert.equal(getSafeCallbackUrl("//evil.example"), "/dashboard");
   assert.equal(getSafeCallbackUrl("javascript:alert(1)"), "/dashboard");
 });
+
+test("getSafeCallbackUrl rejects backslash and non-string callback values", () => {
+  assert.equal(getSafeCallbackUrl("/\\evil.example"), "/dashboard");
+  assert.equal(getSafeCallbackUrl(42), "/dashboard");
+  assert.equal(getSafeCallbackUrl(null), "/dashboard");
+});

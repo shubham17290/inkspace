@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRateLimiter } from "../lib/rate-limit";
+import { detectImageType, verifyImageSignature } from "../lib/image-signature";
+import { canUploadCover } from "../lib/content";
+import { getProductionEnvIssues } from "../lib/env";
+
+/** Tiny 1x1 transparent PNG used for positive signature tests. */
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("detectImageType recognizes PNG, JPEG, WEBP, GIF signatures", () => {
+  assert.equal(detectImageType(PNG_1X1), "image/png");
+
+  const jpeg = Buffer.alloc(8);
+  jpeg.set([0xff, 0xd8, 0xff, 0xe0]);
+  assert.equal(detectImageType(jpeg), "image/jpeg");
+
+  const webp = Buffer.alloc(12);
+  webp.write("RIFF", 0, "ascii");
+  webp.write("WEBP", 8, "ascii");
+  assert.equal(detectImageType(webp), "image/webp");
+
+  const gif = Buffer.from("GIF89a", "ascii");
+  assert.equal(detectImageType(gif), "image/gif");
+});
+
+test("detectImageType rejects non-image bytes and short buffers", () => {
+  assert.equal(detectImageType(Buffer.from("not an image", "utf8")), null);
+  assert.equal(detectImageType(Buffer.from("PK\x03\x04 zip", "binary")), null);
+  assert.equal(detectImageType(Buffer.alloc(3)), null);
+  assert.equal(detectImageType(Buffer.alloc(0)), null);
+});
+
+test("verifyImageSignature enforces claimed type match", () => {
+  assert.equal(verifyImageSignature(PNG_1X1, "image/png").ok, true);
+  const mismatch = verifyImageSignature(PNG_1X1, "image/jpeg");
+  assert.equal(mismatch.ok, false);
+  assert.match((mismatch as { message?: string }).message ?? "", /do not match/);
+  const fake = verifyImageSignature(Buffer.from("garbage"), "image/png");
+  assert.equal(fake.ok, false);
+});
+
+test("createRateLimiter allows under-limit and blocks over-limit in a window", () => {
+  const now = 1_700_000_000_000;
+  const limiter = createRateLimiter({ max: 3, windowMs: 60_000 });
+  assert.equal(limiter.hit("user", now).allowed, true);
+  assert.equal(limiter.hit("user", now).allowed, true);
+  const third = limiter.hit("user", now);
+  assert.equal(third.allowed, true);
+  assert.equal(third.remaining, 0);
+  const fourth = limiter.hit("user", now);
+  assert.equal(fourth.allowed, false);
+  assert.ok(fourth.retryAfterMs! > 0);
+  // Different keys are independent.
+  assert.equal(limiter.hit("other", now).allowed, true);
+  // After the window passes, the bucket resets.
+  assert.equal(limiter.hit("user", now + 60_000).allowed, true);
+});
+
+test("createRateLimiter caps memory with oldest-bucket eviction", () => {
+  const limiter = createRateLimiter({ max: 1, windowMs: 60_000, maxBuckets: 2 });
+  limiter.hit("a", 0);
+  limiter.hit("b", 1);
+  limiter.hit("c", 2);
+  // "a" was evicted, so it starts fresh.
+  const again = limiter.hit("a", 3);
+  assert.equal(again.allowed, true);
+});
+
+test("getProductionEnvIssues flags missing/malformed production variables", () => {
+  const issues = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    {},
+  );
+  assert.ok(issues.some((i) => i.includes("DATABASE_URL")));
+  assert.ok(issues.some((i) => i.includes("AUTH_SECRET")));
+});
+
+test("getProductionEnvIssues passes with a valid production configuration", () => {
+  const issues = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    {
+      DATABASE_URL:
+        "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
+      AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+      NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+    },
+  );
+  assert.deepEqual(issues, []);
+});
+
+test("getProductionEnvIssues warns on AUTH_TRUST_HOST=true in production", () => {
+  const issues = getProductionEnvIssues(
+    { NODE_ENV: "production", AUTH_TRUST_HOST: "true" } as NodeJS.ProcessEnv,
+    {
+      DATABASE_URL:
+        "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
+      AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+      NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+    },
+  );
+  assert.ok(issues.some((i) => i.includes("AUTH_TRUST_HOST")));
+});
+
+test("getProductionEnvIssues skips production-only checks outside production", () => {
+  assert.deepEqual(
+    getProductionEnvIssues({ NODE_ENV: "development" } as NodeJS.ProcessEnv, {}),
+    [],
+  );
+});
+
+test("oversized-file guard helper rejects anything above the 5 MB cap", () => {
+  assert.equal(canUploadCover({ size: 5 * 1024 * 1024 + 1, type: "image/png" }).ok, false);
+  assert.equal(canUploadCover({ size: 5 * 1024 * 1024, type: "image/png" }).ok, true);
+});

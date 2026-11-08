@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { authRateLimiter } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validations/auth";
 
 type AuthField = "name" | "email" | "password";
@@ -17,6 +18,18 @@ export type AuthActionResult =
 
 export async function registerUser(input: unknown): Promise<AuthActionResult> {
   const parsed = registerSchema.safeParse(input);
+
+  // Server-side abuse protection for account creation (checked after pure
+  // request validation so invalid payloads stay cheap to reject).
+  if (parsed.success) {
+    const attempt = authRateLimiter.hit(`register:${parsed.data.email}`);
+    if (!attempt.allowed) {
+      return {
+        success: false,
+        message: "Too many recent attempts. Please try again later.",
+      };
+    }
+  }
 
   if (!parsed.success) {
     const flattened = parsed.error.flatten().fieldErrors;
