@@ -94,8 +94,7 @@ export function RegisterForm({ callbackUrl }: RegisterFormProps) {
       }
 
       toast.success("Welcome to InkSpace.");
-      router.push(callbackUrl);
-      router.refresh();
+      window.location.assign(signInResult.url ?? callbackUrl);
     } catch {
       setFormError("We could not create your account. Please try again.");
       setPending(false);

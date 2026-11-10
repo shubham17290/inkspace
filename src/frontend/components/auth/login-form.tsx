@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/frontend/components/ui/button";
@@ -17,7 +16,6 @@ type LoginFormProps = {
 type FieldErrors = Partial<Record<"email" | "password", string>>;
 
 export function LoginForm({ callbackUrl }: LoginFormProps) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -63,8 +61,7 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
         return;
       }
 
-      router.push(callbackUrl);
-      router.refresh();
+      window.location.assign(result.url ?? callbackUrl);
     } catch {
       setFormError("Something went wrong while signing in. Please try again.");
       setPending(false);

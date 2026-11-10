@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Menu, PenLine } from "lucide-react";
 import { Logo } from "@/frontend/components/logo";
+import { ThemeToggle } from "@/frontend/components/theme-toggle";
 import { UserMenu, type SessionUser } from "@/frontend/components/user-menu";
 import { Button } from "@/frontend/components/ui/button";
 import {
@@ -71,6 +72,7 @@ export function SiteHeader({ user }: SiteHeaderProps) {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
+          <ThemeToggle />
           {user ? (
             <>
               <Button asChild size="sm" className="h-9 px-4">
@@ -143,7 +145,9 @@ export function SiteHeader({ user }: SiteHeaderProps) {
                     </p>
                     <p className="truncate text-xs text-muted">{user.email}</p>
                   </div>
-                  <Button
+                  <div className="flex items-center gap-2">
+                    <ThemeToggle />
+                    <Button
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -153,6 +157,7 @@ export function SiteHeader({ user }: SiteHeaderProps) {
                   >
                     Sign out
                   </Button>
+                  </div>
                 </div>
               </>
             ) : (

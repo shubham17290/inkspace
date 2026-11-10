@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/frontend/components/logo";
+import { ThemeToggle } from "@/frontend/components/theme-toggle";
 
 export default function AuthLayout({
   children,
@@ -55,9 +56,12 @@ export default function AuthLayout({
 
         <div className="flex items-center justify-between border-t border-line pt-5 text-[11px] text-muted">
           <span>© {new Date().getFullYear()} InkSpace</span>
-          <Link href="/" className="transition-colors hover:text-ink">
-            Back to stories
-          </Link>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <Link href="/" className="transition-colors hover:text-ink">
+              Back to stories
+            </Link>
+          </div>
         </div>
       </main>
     </div>

@@ -1,29 +1,85 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-@theme inline {
-  --color-paper: #f6f2ea;
-  --color-surface: #fffdf8;
-  --color-ink: #1b1a17;
-  --color-ink-soft: #413d35;
-  --color-muted: #716c61;
-  --color-line: #e2dbcc;
-  --color-line-strong: #cec4b2;
-  --color-accent: #a6492a;
-  --color-accent-hover: #8f3d22;
-  --color-accent-soft: #f1e0d6;
-  --color-destructive: #b42318;
+@custom-variant dark (&:where(.dark, .dark *));
 
-  --color-background: #f6f2ea;
-  --color-foreground: #1b1a17;
-  --color-primary: #1b1a17;
-  --color-primary-foreground: #fffdf8;
-  --color-secondary: #ede6d9;
-  --color-secondary-foreground: #2f2c26;
-  --color-muted-foreground: #716c61;
-  --color-border: #e2dbcc;
-  --color-input: #d8d0c0;
-  --color-ring: #a6492a;
+:root {
+  --paper: #f6f2ea;
+  --surface: #fffdf8;
+  --ink: #1b1a17;
+  --ink-soft: #413d35;
+  --muted: #716c61;
+  --line: #e2dbcc;
+  --line-strong: #cec4b2;
+  --accent: #a6492a;
+  --accent-hover: #8f3d22;
+  --accent-soft: #f1e0d6;
+  --destructive: #b42318;
+
+  --background: #f6f2ea;
+  --foreground: #1b1a17;
+  --primary: #1b1a17;
+  --primary-foreground: #fffdf8;
+  --secondary: #ede6d9;
+  --secondary-foreground: #2f2c26;
+  --muted-foreground: #716c61;
+  --border: #e2dbcc;
+  --input: #d8d0c0;
+  --ring: #a6492a;
+
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #14120f;
+  --surface: #1d1a16;
+  --ink: #f3eee3;
+  --ink-soft: #d4cec0;
+  --muted: #9a9486;
+  --line: #2e2a23;
+  --line-strong: #403a31;
+  --accent: #d9744b;
+  --accent-hover: #e08a66;
+  --accent-soft: #3a2a22;
+  --destructive: #f06a5f;
+
+  --background: #14120f;
+  --foreground: #f3eee3;
+  --primary: #f3eee3;
+  --primary-foreground: #14120f;
+  --secondary: #23201b;
+  --secondary-foreground: #d4cec0;
+  --muted-foreground: #9a9486;
+  --border: #2e2a23;
+  --input: #403a31;
+  --ring: #d9744b;
+
+  color-scheme: dark;
+}
+
+@theme {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-destructive: var(--destructive);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
@@ -33,10 +89,6 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
-}
-
-:root {
-  color-scheme: light;
 }
 
 @layer base {
