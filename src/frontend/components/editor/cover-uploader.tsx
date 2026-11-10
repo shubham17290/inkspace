@@ -58,17 +58,21 @@ export function CoverUploader({
         body: formData,
       });
       const payload = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        data?: { url?: string };
         url?: string;
         error?: string;
       };
 
-      if (!response.ok || !payload.url) {
+      const url = payload.data?.url ?? payload.url;
+
+      if (!response.ok || !url) {
         setLocalError(payload.error ?? "The image could not be uploaded.");
         return;
       }
 
-      onChange(payload.url);
-      setUrlInput(payload.url);
+      onChange(url);
+      setUrlInput(url);
       toast.success("Cover image uploaded.");
     } catch {
       setLocalError("The image could not be uploaded. Please try again.");
