@@ -238,5 +238,4 @@ npm run build       # production build
   `npm run dev` works identically but with slower first compiles.
 - **Single-page server rendering:** the homepage lists up to 31 published
   stories; pagination is not needed at MVP scale.
-#   i n k s p a c e  
- 
+#
