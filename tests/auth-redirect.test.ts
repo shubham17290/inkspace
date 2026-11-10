@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getSafeCallbackUrl } from "../lib/auth-redirect";
+import { getSafeCallbackUrl } from "../src/backend/lib/auth-redirect";
 
 test("getSafeCallbackUrl keeps local paths", () => {
   assert.equal(

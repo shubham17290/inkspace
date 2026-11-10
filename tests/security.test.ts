@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRateLimiter } from "../lib/rate-limit";
-import { detectImageType, verifyImageSignature } from "../lib/image-signature";
-import { canUploadCover } from "../lib/content";
-import { getProductionEnvIssues } from "../lib/env";
+import { createRateLimiter } from "../src/backend/lib/rate-limit";
+import { detectImageType, verifyImageSignature } from "../src/backend/lib/image-signature";
+import { canUploadCover } from "../src/backend/lib/content";
+import { getProductionEnvIssues } from "../src/backend/lib/env";
 
 /** Tiny 1x1 transparent PNG used for positive signature tests. */
 const PNG_1X1 = Buffer.from(

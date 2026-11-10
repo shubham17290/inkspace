@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blogInputSchema } from "../lib/validations/blog";
+import { blogInputSchema } from "../src/backend/lib/validations/blog";
 
 const longContent =
   "<p>This is a substantial piece of writing with enough words to be published on the public site with confidence.</p>";

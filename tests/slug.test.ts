@@ -4,7 +4,7 @@ import {
   buildUniqueSlug,
   generateSlug,
   isValidSlug,
-} from "../lib/slug";
+} from "../src/backend/lib/slug";
 
 test("generateSlug makes a lowercase hyphenated slug", () => {
   assert.equal(

@@ -6,7 +6,7 @@ import {
   htmlToPlainText,
   isValidCoverImage,
   sanitizeBlogContent,
-} from "../lib/content";
+} from "../src/backend/lib/content";
 
 test("sanitizeBlogContent keeps supported formatting", () => {
   const result = sanitizeBlogContent(

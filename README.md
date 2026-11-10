@@ -34,30 +34,31 @@ notifications, payments, AI features, and analytics.
 ## Folder structure
 
 ```
-app/
-  (site)/               public routes: home `/(home)`, article detail, layouts
-  (auth)/               login / register
-  (dashboard)/          writer's desk
-  (editor)/             new / edit article
-  api/auth/[...nextauth]/  Auth.js handler
-  api/upload/           authenticated Cloudinary cover uploads
-actions/                server actions (auth, blog CRUD)
-components/
-  blog-card, blog-cover, author-avatar, empty-state, logo
-  site-header, site-footer, user-menu, not-found-message
-  auth/                 login & register forms
-  dashboard/            blog rows, delete confirmation
-  editor/               blog editor, rich-text editor, cover uploader
-  ui/                   shadcn-style primitives (Button, Input, Dialog, …)
-lib/
-  blogs.ts, dashboard.ts, prisma.ts, session.ts, slug.ts, content.ts,
-  cloudinary.ts, url.ts, auth-redirect.ts, constants.ts, format.ts
-  validations/          Zod schemas for auth and blogs
-prisma/
-  schema.prisma         User / Blog models
-  seed.ts               idempotent demo content
-public/covers/          local SVG cover art for seeded stories
-tests/                  domain tests (slug, validation, sanitization)
+src/
+  app/              Next.js App Router (routes, layouts, API handlers)
+    (site)/         public routes: home `/(home)`, article detail, layouts
+    (auth)/         login / register
+    (dashboard)/    writer's desk
+    (editor)/       new / edit article
+    api/auth/[...nextauth]/  Auth.js handler
+    api/upload/     authenticated Cloudinary cover uploads
+  frontend/         client-facing code
+    components/
+      ui/           shadcn-style primitives (Button, Input, Dialog, …)
+      auth/         login & register forms
+      dashboard/    blog rows, delete confirmation, header
+      editor/       blog editor, rich-text editor, cover uploader
+      (shared)      author-avatar, blog-card, blog-cover, empty-state, logo,
+                    not-found-message, site-header, site-footer, user-menu
+  backend/          server-side code
+    actions/        server actions (auth, blog CRUD)
+    lib/            domain logic, Prisma client, validations, helpers
+    auth.ts         Auth.js configuration
+    types/          type augmentations (next-auth)
+prisma/             schema, migrations, seed
+public/covers/      local SVG cover art for seeded stories
+tests/              domain tests (slug, validation, sanitization)
+docs/               development and deployment guides
 ```
 
 ## Prerequisites

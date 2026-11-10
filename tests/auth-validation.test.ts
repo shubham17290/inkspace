@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginSchema, registerSchema } from "../lib/validations/auth";
+import { loginSchema, registerSchema } from "../src/backend/lib/validations/auth";
 
 test("registerSchema accepts valid input and normalizes email", () => {
   const result = registerSchema.safeParse({

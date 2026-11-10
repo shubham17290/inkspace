@@ -1,0 +1,87 @@
+import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/backend/lib/prisma";
+import { authRateLimiter } from "@/backend/lib/rate-limit";
+import { loginSchema } from "@/backend/lib/validations/auth";
+
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$12qLDTDYPs8JwRZbwgvlqekY./X/RPPl2bK9kQEjJXM9oJSBnJ1ZS";
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  session: {
+    strategy: "jwt",
+    maxAge: 60 * 60 * 24 * 30,
+    updateAge: 60 * 60 * 24,
+  },
+  pages: {
+    signIn: "/login",
+  },
+  providers: [
+    Credentials({
+      name: "Email and password",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
+      },
+      authorize: async (credentials) => {
+        const parsed = loginSchema.safeParse(credentials);
+        if (!parsed.success) {
+          return null;
+        }
+
+        // Server-side abuse protection: cap credential attempts per email.
+        // Failures stay generic so the response never reveals account state.
+        const attempt = authRateLimiter.hit(`login:${parsed.data.email}`);
+        if (!attempt.allowed) {
+          return null;
+        }
+
+        const user = await prisma.user.findUnique({
+          where: { email: parsed.data.email },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            passwordHash: true,
+          },
+        });
+
+        if (!user) {
+          await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
+          return null;
+        }
+
+        const passwordMatches = await bcrypt.compare(
+          parsed.data.password,
+          user.passwordHash,
+        );
+
+        if (!passwordMatches) {
+          return null;
+        }
+
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+        };
+      },
+    }),
+  ],
+  callbacks: {
+    jwt({ token, user }) {
+      if (user?.id) {
+        token.id = user.id;
+      }
+      return token;
+    },
+    session({ session, token }) {
+      if (session.user) {
+        session.user.id =
+          typeof token.id === "string" ? token.id : (token.sub ?? "");
+      }
+      return session;
+    },
+  },
+});
