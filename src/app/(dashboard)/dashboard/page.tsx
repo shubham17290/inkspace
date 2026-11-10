@@ -1,35 +1,140 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  CalendarDays,
-  FileText,
-  Globe2,
-  PenLine,
-  Plus,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { CalendarDays, FileText, Globe2, PenLine, Plus } from "lucide-react";
 import { AuthorAvatar } from "@/frontend/components/author-avatar";
 import { BlogRow } from "@/frontend/components/dashboard/blog-row";
 import { EmptyState } from "@/frontend/components/empty-state";
 import { Button } from "@/frontend/components/ui/button";
 import { getDashboardData } from "@/backend/lib/dashboard";
-import { formatDate } from "@/backend/lib/format";
+import { formatDate, pluralize } from "@/backend/lib/format";
 import { getCurrentUser } from "@/backend/lib/session";
 import { cn } from "@/backend/lib/utils";
 
 export const metadata: Metadata = {
   title: "Writer's desk",
-  robots: { index: false, follow: false },
+  description:
+    "Your drafts, published stories, and writer profile — all in one quiet place.",
+  robots: { index: false, follow: false, nocache: true }
 };
 
 export const dynamic = "force-dynamic";
+
+/* -------------------------------------------------------------------------- */
+/*  Types                                                                     */
+/* -------------------------------------------------------------------------- */
+
+type Tab = "published" | "drafts";
+
+const isTab = (value: unknown): value is Tab =>
+  value === "published" || value === "drafts";
 
 type DashboardPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
+/* -------------------------------------------------------------------------- */
+/*  Presentational subcomponents                                              */
+/* -------------------------------------------------------------------------- */
+
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  valueClassName,
+  className
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: ReactNode;
+  valueClassName?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5",
+        className
+      )}
+    >
+      <div className="flex items-center gap-2 text-muted">
+        <Icon className="size-3.5" aria-hidden="true" />
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em]">
+          {label}
+        </span>
+      </div>
+      <p
+        className={cn(
+          "mt-2 font-serif text-3xl font-semibold leading-none text-ink tabular-nums",
+          valueClassName
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A URL-driven tab, so this is navigation (`<a>` with `aria-current="page"`),
+ * NOT a WAI-ARIA tablist. Using `role="tablist"` here would be invalid because
+ * its children would be `role="link"`, not `role="tab"`.
+ */
+function TabLink({
+  tab,
+  active,
+  count
+}: {
+  tab: Tab;
+  active: boolean;
+  count: number;
+}) {
+  const label = tab === "drafts" ? "Drafts" : "Published";
+  return (
+    <Link
+      href={`/dashboard?tab=${tab}`}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "-mb-px inline-flex items-center gap-2 border-b-2 py-3 text-[13px] font-medium transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+        "focus-visible:ring-offset-2 focus-visible:ring-offset-paper",
+        active
+          ? "border-ink text-ink"
+          : "border-transparent text-muted hover:border-line-strong hover:text-ink"
+      )}
+    >
+      {label}
+      <span
+        className={cn(
+          "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+          active ? "bg-ink text-paper" : "bg-secondary text-muted-foreground"
+        )}
+      >
+        {count}
+      </span>
+    </Link>
+  );
+}
+
+function emptyCopy(tab: Tab, totalCount: number, draftCount: number) {
+  if (tab === "drafts") {
+    return totalCount > 0
+      ? "No drafts in progress. Start one whenever an idea arrives — it stays private until you publish."
+      : "A draft is a thought with somewhere to go. Start one and keep it private for as long as you need.";
+  }
+  return draftCount > 0
+    ? `You have ${pluralize(draftCount, "draft", "drafts")} in progress. Open one when it feels ready, and share it with the world.`
+    : "Your published work will live here. When a story is ready, share it with the world.";
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Page                                                                      */
+/* -------------------------------------------------------------------------- */
+
 export default async function DashboardPage({
-  searchParams,
+  searchParams
 }: DashboardPageProps) {
   const user = await getCurrentUser();
   if (!user) {
@@ -37,24 +142,34 @@ export default async function DashboardPage({
   }
 
   const params = await searchParams;
-  const activeTab = params.tab === "drafts" ? "drafts" : "published";
+  const activeTab: Tab = isTab(params.tab) ? params.tab : "published";
 
   const { profile, published, drafts } = await getDashboardData(user.id);
   if (!profile) {
-    redirect("/login");
+    redirect("/login?callbackUrl=/dashboard");
   }
 
   const activeBlogs = activeTab === "drafts" ? drafts : published;
-  const firstName = user.name.split(/\s+/)[0] ?? user.name;
+  /* Trim + drop empty segments so a whitespace-only name doesn't yield "". */
+  const firstName =
+    user.name.trim().split(/\s+/).filter(Boolean)[0] ?? "writer";
+  const totalCount = published.length + drafts.length;
 
   return (
     <>
-      <section className="border-b border-line">
+      {/* --------------------------- Hero --------------------------- */}
+      <section
+        aria-labelledby="welcome-heading"
+        className="border-b border-line"
+      >
         <div className="shell py-10 md:py-14">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
             <div>
               <p className="eyebrow">Writer&apos;s desk</p>
-              <h1 className="mt-3 break-words font-serif text-[clamp(1.9rem,6vw,3.5rem)] font-semibold leading-[1.04] tracking-[-0.045em] text-ink">
+              <h1
+                id="welcome-heading"
+                className="mt-3 break-words font-serif text-[clamp(1.9rem,6vw,3.5rem)] font-semibold leading-[1.04] tracking-[-0.045em] text-ink"
+              >
                 Welcome back, {firstName}.
               </h1>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
@@ -62,7 +177,7 @@ export default async function DashboardPage({
                 in one quiet place.
               </p>
             </div>
-            <Button asChild size="lg" className="w-full shrink-0 sm:w-fit">
+            <Button asChild size="lg" className="w-full sm:w-fit">
               <Link href="/dashboard/new">
                 <Plus className="size-4" aria-hidden="true" />
                 New article
@@ -71,85 +186,56 @@ export default async function DashboardPage({
           </div>
 
           <div className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:grid-cols-3">
-            <div className="rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5">
-              <div className="flex items-center gap-2 text-muted">
-                <Globe2 className="size-3.5" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em]">
-                  Published
-                </span>
-              </div>
-              <p className="mt-2 font-serif text-3xl font-semibold leading-none text-ink">
-                {published.length}
-              </p>
-            </div>
-            <div className="rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5">
-              <div className="flex items-center gap-2 text-muted">
-                <FileText className="size-3.5" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em]">
-                  Drafts
-                </span>
-              </div>
-              <p className="mt-2 font-serif text-3xl font-semibold leading-none text-ink">
-                {drafts.length}
-              </p>
-            </div>
-            <div className="col-span-2 rounded-xl border border-line bg-surface px-4 py-3.5 sm:col-span-1 sm:px-5">
-              <div className="flex items-center gap-2 text-muted">
-                <CalendarDays className="size-3.5" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em]">
-                  Writing since
-                </span>
-              </div>
-              <p className="mt-2 font-serif text-xl font-semibold leading-none text-ink">
-                {formatDate(profile.createdAt, "MMMM yyyy")}
-              </p>
-            </div>
+            <StatCard
+              icon={Globe2}
+              label="Published"
+              value={published.length}
+            />
+            <StatCard icon={FileText} label="Drafts" value={drafts.length} />
+            <StatCard
+              icon={CalendarDays}
+              label="Writing since"
+              value={formatDate(profile.createdAt, "MMMM yyyy")}
+              valueClassName="text-xl"
+              className="col-span-2 sm:col-span-1"
+            />
           </div>
         </div>
       </section>
 
+      {/* --------------------------- Content ------------------------ */}
       <div className="shell py-9 md:py-12">
         <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_292px] lg:gap-14">
-          <div>
-            <div className="flex items-center gap-6 overflow-x-auto border-b border-line" role="tablist" aria-label="Blog status">
-              {(
-                [
-                  { key: "published", label: "Published", count: published.length },
-                  { key: "drafts", label: "Drafts", count: drafts.length },
-                ] as const
-              ).map((tab) => (
-                <Link
-                  key={tab.key}
-                  href={`/dashboard?tab=${tab.key}`}
-                  className={cn(
-                    "-mb-px inline-flex items-center gap-2 border-b-2 py-3 text-[13px] font-medium transition-colors",
-                    activeTab === tab.key
-                      ? "border-ink text-ink"
-                      : "border-transparent text-muted hover:border-line-strong hover:text-ink",
-                  )}
-                  aria-current={activeTab === tab.key ? "page" : undefined}
-                >
-                  {tab.label}
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                      activeTab === tab.key
-                        ? "bg-ink text-paper"
-                        : "bg-secondary text-muted",
-                    )}
-                  >
-                    {tab.count}
-                  </span>
-                </Link>
-              ))}
-            </div>
+          <div className="min-w-0">
+            <nav
+              aria-label="Filter articles by status"
+              className="flex items-center gap-6 overflow-x-auto border-b border-line"
+            >
+              <TabLink
+                tab="published"
+                active={activeTab === "published"}
+                count={published.length}
+              />
+              <TabLink
+                tab="drafts"
+                active={activeTab === "drafts"}
+                count={drafts.length}
+              />
+            </nav>
 
             {activeBlogs.length > 0 ? (
-              <div className="divide-y divide-line">
+              <ul
+                aria-label={
+                  activeTab === "drafts" ? "Drafts" : "Published articles"
+                }
+                className="divide-y divide-line"
+              >
                 {activeBlogs.map((blog) => (
-                  <BlogRow key={blog.id} blog={blog} />
+                  <li key={blog.id}>
+                    <BlogRow blog={blog} />
+                  </li>
                 ))}
-              </div>
+              </ul>
             ) : (
               <EmptyState
                 icon={activeTab === "drafts" ? FileText : PenLine}
@@ -158,27 +244,34 @@ export default async function DashboardPage({
                     ? "No drafts waiting."
                     : "No published stories yet."
                 }
-                description={
-                  activeTab === "drafts"
-                    ? "A draft is a thought with somewhere to go. Start one and keep it private for as long as you need."
-                    : "Your published work will live here. When a story is ready, share it with the world."
-                }
+                description={emptyCopy(activeTab, totalCount, drafts.length)}
                 action={
-                  <Button asChild variant={activeTab === "drafts" ? "outline" : "default"}>
-                    <Link href="/dashboard/new">
-                      <PenLine className="size-4" />
-                      {activeTab === "drafts"
-                        ? "Start a draft"
-                        : "Write your first story"}
-                    </Link>
-                  </Button>
+                  activeTab === "published" && drafts.length > 0 ? (
+                    /* If drafts exist, guide the user to them — that's the
+                       immediate next step, not "write yet another article". */
+                    <Button asChild>
+                      <Link href="/dashboard?tab=drafts">
+                        <FileText className="size-4" aria-hidden="true" />
+                        View your {pluralize(drafts.length, "draft", "drafts")}
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button asChild>
+                      <Link href="/dashboard/new">
+                        <PenLine className="size-4" aria-hidden="true" />
+                        {activeTab === "drafts"
+                          ? "Start a draft"
+                          : "Write your first story"}
+                      </Link>
+                    </Button>
+                  )
                 }
                 className="mt-8"
               />
             )}
           </div>
 
-          <aside className="space-y-4">
+          <aside aria-label="Profile and shortcuts" className="space-y-4">
             <div className="surface-card p-5">
               <p className="eyebrow">Your profile</p>
               <div className="mt-4 flex items-center gap-3">
@@ -195,19 +288,21 @@ export default async function DashboardPage({
               <dl className="mt-5 space-y-2.5 border-t border-line pt-4 text-[12px]">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted">Member since</dt>
-                  <dd className="font-medium text-ink">
+                  <dd className="font-medium text-ink tabular-nums">
                     {formatDate(profile.createdAt, "MMM d, yyyy")}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted">Stories written</dt>
-                  <dd className="font-medium text-ink">
-                    {published.length + drafts.length}
+                  <dd className="font-medium text-ink tabular-nums">
+                    {totalCount}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted">Live now</dt>
-                  <dd className="font-medium text-ink">{published.length}</dd>
+                  <dd className="font-medium text-ink tabular-nums">
+                    {published.length}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -222,7 +317,7 @@ export default async function DashboardPage({
               </p>
               <Button asChild variant="outline" className="mt-4 w-full">
                 <Link href="/dashboard/new">
-                  <PenLine className="size-4" />
+                  <PenLine className="size-4" aria-hidden="true" />
                   Start a story
                 </Link>
               </Button>

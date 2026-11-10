@@ -1,9 +1,27 @@
+/* ==========================================================================
+   Global stylesheet — Tailwind v4 + shadcn/ui tokens
+   Structure:
+     1. Imports & variants
+     2. Design tokens (:root, .dark)
+     3. Tailwind theme bridge (@theme)
+     4. Base layer (html, body, typography, focus, forms)
+     5. Components (.shell, .eyebrow, …)
+     6. Long-form prose (.article-prose, .tiptap)
+     7. Accessibility & user preferences
+   ========================================================================== */
+
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* Dark mode driven by `.dark` on a parent (default: `<html>`). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* --------------------------------------------------------------------------
+   1. Design tokens
+   -------------------------------------------------------------------------- */
+
 :root {
+  /* Raw editorial palette */
   --paper: #f6f2ea;
   --surface: #fffdf8;
   --ink: #1b1a17;
@@ -16,6 +34,7 @@
   --accent-soft: #f1e0d6;
   --destructive: #b42318;
 
+  /* Semantic (shadcn-compatible) */
   --background: #f6f2ea;
   --foreground: #1b1a17;
   --primary: #1b1a17;
@@ -57,6 +76,22 @@
   color-scheme: dark;
 }
 
+/* Users who prefer more contrast get stronger hairlines + darker muted text. */
+@media (prefers-contrast: more) {
+  :root {
+    --line: #cec4b2;
+    --muted-foreground: #413d35;
+  }
+  .dark {
+    --line: #4a4438;
+    --muted-foreground: #d4cec0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Tailwind theme bridge
+   -------------------------------------------------------------------------- */
+
 @theme {
   --color-paper: var(--paper);
   --color-surface: var(--surface);
@@ -89,22 +124,52 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
+
+  /* Animations — used via `animate-skeleton` and `animate-rise`. */
+  --animate-skeleton: skeleton-shimmer 1.6s ease-in-out infinite;
+  --animate-rise: rise-in 550ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes skeleton-shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
+
+/* --------------------------------------------------------------------------
+   3. Base layer
+   -------------------------------------------------------------------------- */
 
 @layer base {
   html {
     scroll-behavior: smooth;
     overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-gutter: stable;
   }
 
   body {
+    min-height: 100dvh;
     background: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    line-height: 1.5;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
-    line-height: 1.5;
   }
 
   img,
@@ -112,29 +177,83 @@
   svg {
     max-width: 100%;
     height: auto;
+    vertical-align: middle;
+  }
+
+  /* Focus ring: one consistent, accessible style everywhere. */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+    border-radius: 2px;
   }
 
   ::selection {
     background: var(--color-accent);
-    color: #fffaf5;
+    color: var(--color-surface);
   }
 
-  :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
+  ::placeholder {
+    color: var(--color-muted-foreground);
+    opacity: 1;
   }
 
-  h1,
-  h2,
-  h3,
-  h4 {
+  ::marker {
+    color: var(--color-accent);
+  }
+
+  /* Headings and paragraphs read better balanced, not ragged. */
+  :where(h1, h2, h3, h4, h5, h6) {
     text-wrap: balance;
   }
-
-  p {
+  :where(p, li, dd) {
     text-wrap: pretty;
   }
+
+  /* Anchor jumps land below sticky headers. */
+  :where([id]):target {
+    scroll-margin-top: 5rem;
+  }
+
+  kbd {
+    background: var(--color-secondary);
+    border: 1px solid var(--color-line);
+    border-bottom-width: 2px;
+    border-radius: var(--radius-sm);
+    color: var(--color-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8em;
+    padding: 0.15em 0.4em;
+  }
+
+  abbr[title] {
+    cursor: help;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+
+  sub,
+  sup {
+    position: relative;
+    font-size: 0.75em;
+    line-height: 0;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+
+  /* Align digits everywhere data appears. */
+  :where(time, [data-numeric], table :where(td, th)) {
+    font-variant-numeric: tabular-nums;
+  }
 }
+
+/* --------------------------------------------------------------------------
+   4. Components
+   -------------------------------------------------------------------------- */
 
 @layer components {
   .shell {
@@ -158,76 +277,86 @@
   }
 }
 
+/* --------------------------------------------------------------------------
+   5. Long-form prose — .article-prose (reader) and .tiptap (editor)
+   -------------------------------------------------------------------------- */
+
 .article-prose {
   color: var(--color-ink-soft);
   font-family: var(--font-reading);
-  font-size: 1.125rem;
+  font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.1875rem);
   line-height: 1.75;
   overflow-wrap: break-word;
   word-break: normal;
   text-wrap: pretty;
 }
 
-.article-prose :where(h1, h2, h3, h4) {
-  text-wrap: balance;
-}
-
-.article-prose :where(a) {
-  overflow-wrap: anywhere;
-}
-
-.article-prose :where(code) {
-  overflow-wrap: anywhere;
-}
-
 .article-prose > * + * {
   margin-top: 1.4em;
 }
-
-.article-prose > p:first-of-type {
+.article-prose > :first-child {
   margin-top: 0;
 }
+.article-prose > :last-child {
+  margin-bottom: 0;
+}
 
+/* Drop cap on the opening paragraph. */
 .article-prose > p:first-of-type::first-letter {
   float: left;
+  padding-top: 0.08em;
+  padding-right: 0.1em;
   color: var(--color-ink);
   font-family: var(--font-serif);
   font-size: 4.2em;
   font-weight: 600;
   line-height: 0.76;
-  padding-right: 0.1em;
-  padding-top: 0.08em;
 }
 
 .article-prose h2,
-.article-prose h3 {
+.article-prose h3,
+.article-prose h4 {
   color: var(--color-ink);
   font-family: var(--font-serif);
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.2;
+  text-wrap: balance;
+}
+.article-prose h2 {
   margin-top: 2.1em;
   margin-bottom: 0.65em;
-}
-
-.article-prose h2 {
   font-size: 1.8em;
 }
-
 .article-prose h3 {
+  margin-top: 1.9em;
+  margin-bottom: 0.55em;
   font-size: 1.38em;
+}
+.article-prose h4 {
+  margin-top: 1.7em;
+  margin-bottom: 0.4em;
+  font-size: 1.12em;
 }
 
 .article-prose a {
   color: var(--color-accent);
-  text-decoration: underline;
+  text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  transition: color 150ms ease;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--color-accent) 55%,
+    transparent
+  );
+  overflow-wrap: anywhere;
+  transition:
+    color 150ms ease,
+    text-decoration-color 150ms ease;
 }
-
 .article-prose a:hover {
   color: var(--color-accent-hover);
+  text-decoration-color: currentColor;
 }
 
 .article-prose strong {
@@ -235,37 +364,48 @@
   font-weight: 600;
 }
 
+.article-prose del {
+  text-decoration: line-through;
+  text-decoration-color: var(--color-accent);
+}
+
 .article-prose blockquote {
+  margin: 2em 0;
+  padding-left: 1.25em;
   border-left: 2px solid var(--color-accent);
   color: var(--color-ink);
   font-family: var(--font-serif);
   font-size: 1.3em;
   font-style: italic;
   line-height: 1.5;
-  margin: 2em 0;
-  padding-left: 1.25em;
+}
+.article-prose blockquote > :first-child {
+  margin-top: 0;
+}
+.article-prose blockquote > :last-child {
+  margin-bottom: 0;
 }
 
 .article-prose ul,
 .article-prose ol {
   padding-left: 1.4em;
 }
-
 .article-prose ul {
   list-style: disc;
 }
-
 .article-prose ol {
   list-style: decimal;
 }
-
 .article-prose li {
   margin: 0.35em 0;
   padding-left: 0.25em;
 }
-
 .article-prose li::marker {
   color: var(--color-accent);
+}
+.article-prose li > ul,
+.article-prose li > ol {
+  margin-top: 0.35em;
 }
 
 .article-prose code {
@@ -273,23 +413,26 @@
   border: 1px solid var(--color-line);
   border-radius: 0.3rem;
   color: var(--color-ink);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.84em;
   padding: 0.12em 0.35em;
+  overflow-wrap: anywhere;
 }
 
 .article-prose pre {
-  background: var(--color-ink);
+  margin: 2em 0;
+  padding: 1.25rem 1.4rem;
+  max-width: 100%;
+  overflow-x: auto;
   border-radius: 0.6rem;
+  background: var(--color-ink);
   color: var(--color-paper);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.86rem;
   line-height: 1.7;
-  margin: 2em 0;
-  overflow-x: auto;
-  padding: 1.25rem 1.4rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-
 .article-prose pre code {
   background: transparent;
   border: 0;
@@ -298,16 +441,27 @@
 }
 
 .article-prose hr {
-  border: 0;
-  border-top: 1px solid var(--color-line);
   margin: 2.6em auto;
   width: 4rem;
+  border: 0;
+  border-top: 1px solid var(--color-line);
 }
 
 .article-prose img {
-  border-radius: 0.6rem;
-  margin: 2em 0;
   width: 100%;
+  margin: 2em 0;
+  border-radius: 0.6rem;
+}
+
+.article-prose figure {
+  margin: 2em 0;
+}
+.article-prose figcaption {
+  margin-top: 0.65em;
+  color: var(--color-muted);
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  text-align: center;
 }
 
 .article-prose table {
@@ -315,39 +469,41 @@
   max-width: 100%;
   overflow-x: auto;
   border-collapse: collapse;
-  font-size: 0.85em;
+  font-size: 0.9em;
 }
-
-.article-prose :where(pre) {
-  max-width: 100%;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.article-prose :where(th, td) {
+  padding: 0.55em 0.8em;
+  border: 1px solid var(--color-line);
+  text-align: left;
+}
+.article-prose thead th {
+  background: var(--color-secondary);
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 @media (min-width: 768px) {
-  .article-prose {
-    font-size: 1.1875rem;
-  }
-
   .article-prose > * + * {
     margin-top: 1.5em;
   }
 }
 
+/* --- Tiptap editor — mirrors article-prose but tuned for editing ---------- */
+
 .tiptap {
+  min-height: 320px;
   color: var(--color-ink-soft);
   font-family: var(--font-reading);
   font-size: 1.0625rem;
   line-height: 1.75;
-  min-height: 320px;
-  outline: none;
   overflow-wrap: break-word;
+  outline: none;
 }
 
 @media (min-width: 768px) {
   .tiptap {
-    font-size: 1.125rem;
     min-height: 420px;
+    font-size: 1.125rem;
   }
 }
 
@@ -357,18 +513,16 @@
 
 .tiptap h2,
 .tiptap h3 {
+  margin-top: 1.8em;
   color: var(--color-ink);
   font-family: var(--font-serif);
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.25;
-  margin-top: 1.8em;
 }
-
 .tiptap h2 {
   font-size: 1.7em;
 }
-
 .tiptap h3 {
   font-size: 1.35em;
 }
@@ -380,27 +534,24 @@
 }
 
 .tiptap blockquote {
+  padding-left: 1.1em;
   border-left: 2px solid var(--color-accent);
   color: var(--color-ink);
   font-family: var(--font-serif);
   font-size: 1.2em;
   font-style: italic;
-  padding-left: 1.1em;
 }
 
 .tiptap ul,
 .tiptap ol {
   padding-left: 1.35em;
 }
-
 .tiptap ul {
   list-style: disc;
 }
-
 .tiptap ol {
   list-style: decimal;
 }
-
 .tiptap li::marker {
   color: var(--color-accent);
 }
@@ -409,22 +560,21 @@
   background: var(--color-secondary);
   border: 1px solid var(--color-line);
   border-radius: 0.3rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
   padding: 0.12em 0.35em;
 }
 
 .tiptap pre {
-  background: var(--color-ink);
-  border-radius: 0.55rem;
-  color: var(--color-paper);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.86rem;
-  line-height: 1.7;
   overflow-x: auto;
   padding: 1.1rem 1.25rem;
+  border-radius: 0.55rem;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  line-height: 1.7;
 }
-
 .tiptap pre code {
   background: transparent;
   border: 0;
@@ -432,46 +582,96 @@
 }
 
 .tiptap hr {
+  margin: 2em 0;
   border: 0;
   border-top: 1px solid var(--color-line);
-  margin: 2em 0;
 }
 
 .tiptap p.is-editor-empty:first-child::before {
-  color: var(--color-muted);
   content: attr(data-placeholder);
   float: left;
   height: 0;
+  color: var(--color-muted);
   opacity: 0.7;
   pointer-events: none;
 }
 
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-rise {
-  animation: rise-in 550ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
+/* --------------------------------------------------------------------------
+   6. User preferences — motion, contrast, print
+   -------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
+  /* Kill animations but keep focus/hover changes instantaneous. */
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Skeletons become static blocks under reduced motion. */
+  .animate-skeleton,
+  [data-skeleton] {
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  /* Let the OS supply colors — just make sure focus survives. */
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+
+  .article-prose pre {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: #fff;
+    color: #000;
+    overflow: visible;
+  }
+
+  .article-prose {
+    max-width: none;
+    font-size: 11pt;
+    line-height: 1.55;
+  }
+
+  .article-prose > p:first-of-type::first-letter {
+    color: #000;
+  }
+
+  .article-prose a::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: #444;
+  }
+
+  .article-prose pre {
+    border: 1px solid #ccc;
+    background: #f8f8f8;
+    color: #000;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Sites usually opt specific regions out of print with data-print="hide". */
+  [data-print="hide"],
+  nav[data-primary],
+  .no-print {
+    display: none !important;
   }
 }
