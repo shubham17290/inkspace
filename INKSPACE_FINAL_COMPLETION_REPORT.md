@@ -358,7 +358,7 @@ start `npm start`, Node 20+.
 | Production build | ✅ PASS (with documented sandbox workarounds) |
 | Health endpoint (live) | ✅ PASS |
 | Middleware / callback redirects (live) | ✅ PASS |
-| Database integration | ⛔ BLOCKED (no PostgreSQL) |
+| Database integration | ✅ PASS (Supabase `inkspace` schema, verified — see §20; app-side Prisma queries pending a networked host) |
 | Live auth flows | ⛔ BLOCKED (needs DB) |
 | Cloudinary upload | ⛔ BLOCKED (no credentials) |
 | Production deployment | ⛔ NOT DEPLOYED (not authorised) |
@@ -367,8 +367,9 @@ start `npm start`, Node 20+.
 - **A. Code-complete:** ✅ Yes — all planned features implemented.
 - **B. Locally verified:** ✅ lint, typecheck, unit tests, production build,
   health endpoint, middleware redirects.
-- **C. Externally verified:** ⛔ Not yet — database, live auth, Cloudinary, and a
-  real-engine/real-font build must be confirmed in an unrestricted environment.
+- **C. Externally verified:** ✅ Database schema + CRUD on Supabase (§20);
+  ⛔ live auth, Cloudinary, and a real-engine/real-font build must still be
+  confirmed in an unrestricted environment.
 - **D. Production deployed:** ⛔ No.
 
 **Bottom line:** the application is code-complete and passes every locally
@@ -418,3 +419,50 @@ No runtime dependencies added; no architecture changes.
   (`maxBuckets`) bounds memory.
 - `AUTH_TRUST_HOST=true` is rejected by the production validator (by design).
   On Vercel, leave it unset if the host is auto-detected.
+
+---
+
+## 20. Database implementation on Supabase (2026-12-12)
+
+Driven by "implement the db buddy", the long-standing database blocker (§18
+"Database integration ⛔ BLOCKED") was implemented against the connected
+Supabase project.
+
+### 20.1 What changed
+| Change | Where | Why |
+|---|---|---|
+| Dedicated `inkspace` schema | Supabase project `gymyytopgilmepapfczk` | Isolates InkSpace tables from the co-located app and from Supabase's Data API (which serves `public`) |
+| Schema migration | Supabase migration `20261212071842_create_inkspace_schema` | `User`, `Blog`, `BlogStatus`, unique indexes, FK `ON DELETE CASCADE` |
+| Migration baseline | `inkspace._prisma_migrations` | Records `20261108014135_init` as applied so `prisma migrate deploy` is a no-op |
+| Connection docs | `docs/production-deployment.md` | Direct + Supavisor pooler strings, `?schema=inkspace`, migration notes |
+| Env template / README | `.env.example`, `README.md` | Correct local Docker URL (5433); managed-database option; verified-DB note |
+
+### 20.2 Verification (actual output)
+- **Schema live**: 2 tables / 17 columns; defaults `category='Writing'`,
+  `status='DRAFT'`, `publishedAt=NULL`, `createdAt=now()`.
+- **Indexes**: `User_pkey`, `User_email_key` (unique), `Blog_pkey`,
+  `Blog_slug_key` (unique), `Blog_authorId_idx`, `Blog_status_publishedAt_idx`,
+  `Blog_category_idx`.
+- **Constraints**: `Blog_authorId_fkey` → `inkspace."User"(id)`
+  `ON UPDATE CASCADE ON DELETE CASCADE`.
+- **Enum**: `BlogStatus` = {DRAFT, PUBLISHED}.
+- **CRUD round trip**: insert user + blog (defaults applied) → join read →
+  delete user → 0 orphaned blogs (cascade). Tables left empty.
+- **Isolation**: the co-located app's `public` schema unchanged (17 base tables
+  + 1 view before and after).
+- **Gates**: `npm run typecheck` / `npm run lint` / `npm test` /
+  `npm run build` → all pass (66 collected / 63 pass / 0 fail / 3 skip;
+  build exit 0).
+
+### 20.3 Notes / caveats
+- The org's free plan allows only 2 active projects and the cap was reached, so
+  a new project could not be created; the existing project is used with a
+  dedicated schema instead. To move to a dedicated project later: pause/delete
+  a project or upgrade, then run `prisma migrate deploy` once.
+- The sandbox cannot reach `db.*.supabase.co:5432`, so Prisma's runtime engine
+  was generated with the offline workaround (`--no-engine`). Schema and CRUD
+  were verified through the Supabase SQL API; the app's own Prisma queries
+  should be confirmed from a host with network access (e.g. Vercel).
+- Direct connection string (password kept only in the host secret store / the
+  gitignored local `.env`):
+  `postgresql://postgres:<db-password>@db.gymyytopgilmepapfczk.supabase.co:5432/postgres?schema=inkspace`
