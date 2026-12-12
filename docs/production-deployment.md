@@ -85,6 +85,39 @@ project the initial migration (`20261108014135_init`) is recorded as applied
 (baselined), so the command is a no-op there. On a brand-new Supabase project,
 run it once after setting `DATABASE_URL` to create the schema and tables.
 
+## Deploying to Vercel
+
+Vercel is the recommended host for this Next.js app. The build needs outbound
+access to `binaries.prisma.sh` (Prisma engines, via `postinstall` →
+`prisma generate`) and `fonts.googleapis.com` (`next/font/google`); both are
+reachable from Vercel's build network.
+
+### Option A — dashboard
+
+1. **Add New → Project** and import `shubham17290/inkspace`. The Next.js
+   framework preset is auto-detected; no build-command override is needed.
+2. In **Settings → Environment Variables**, add for **Production** (and
+   Preview if desired):
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | `postgresql://postgres:<db-password>@db.gymyytopgilmepapfczk.supabase.co:5432/postgres?schema=inkspace` |
+   | `AUTH_SECRET` | ≥ 32-char random string |
+   | `NEXT_PUBLIC_APP_URL` | `https://<production-domain>` |
+   | `HEALTH_CHECK_TOKEN` | optional; enables `/api/health?deep=1` in production |
+   | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | optional; all three or none |
+
+   Leave `AUTH_TRUST_HOST` unset in production.
+3. Deploy. After the first deploy, set `NEXT_PUBLIC_APP_URL` to the assigned
+   production domain and redeploy so canonical URLs/`sitemap.xml` use it.
+
+### Option B — API / CLI
+
+Equivalent to the above, but the Vercel token must have project-create,
+deployment-create, and environment-variable permissions for the team. The
+API token used by the connected app was reported as `limited` and was denied
+`POST /v11/projects`; reconnect with a token that has those scopes.
+
 ## Safe Prisma migration procedure
 
 ```bash
