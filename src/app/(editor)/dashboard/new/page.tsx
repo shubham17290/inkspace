@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { BlogEditor } from "@/frontend/components/editor/blog-editor";
 import { isCloudinaryConfigured } from "@/backend/lib/cloudinary";
 import { getCurrentUser } from "@/backend/lib/session";
+import { resolveDashboardPath } from "@/backend/lib/request-path";
 
 /* Auth gate runs on every request — never statically cache. */
 export const dynamic = "force-dynamic";
@@ -17,18 +18,16 @@ export const metadata: Metadata = {
 /**
  * Reconstruct the URL the user was on so a login redirect returns them to
  * the exact editor state they were about to enter. Uses `x-pathname` /
- * `x-search` set by middleware. Falls back to `/dashboard/new` when
- * middleware isn't wired yet — still correct, just loses any query string.
- *
- * If this helper ends up used in more than two files, lift it into
- * `@/backend/lib/request-path.ts`.
+ * `x-search` set by `middleware.ts`; validation lives in
+ * `backend/lib/request-path.ts`.
  */
 async function currentRequestPath(fallback: string): Promise<string> {
   const h = await headers();
-  const pathname = h.get("x-pathname");
-  if (!pathname) return fallback;
-  const search = h.get("x-search") ?? "";
-  return `${pathname}${search}`;
+  return resolveDashboardPath(
+    h.get("x-pathname"),
+    h.get("x-search"),
+    fallback,
+  );
 }
 
 export default async function NewBlogPage() {

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DashboardHeader } from "@/frontend/components/dashboard-header";
 import { getCurrentUser } from "@/backend/lib/session";
+import { resolveDashboardPath } from "@/backend/lib/request-path";
 
 /* -------------------------------------------------------------------------- */
 /*  Metadata — title template shared by every dashboard route                */
@@ -34,10 +35,11 @@ export const dynamic = "force-dynamic";
  */
 async function getReturnPath(): Promise<string> {
   const h = await headers();
-  const pathname = h.get("x-pathname") ?? "/dashboard";
-  const search = h.get("x-search") ?? "";
-  if (!pathname.startsWith("/dashboard")) return "/dashboard";
-  return `${pathname}${search}` || "/dashboard";
+  return resolveDashboardPath(
+    h.get("x-pathname"),
+    h.get("x-search"),
+    "/dashboard",
+  );
 }
 
 /* -------------------------------------------------------------------------- */

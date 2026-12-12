@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -11,6 +12,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { getDashboardData } from "@/backend/lib/dashboard";
 import { formatDate, pluralize } from "@/backend/lib/format";
 import { getCurrentUser } from "@/backend/lib/session";
+import { resolveDashboardPath } from "@/backend/lib/request-path";
 import { cn } from "@/backend/lib/utils";
 
 export const metadata: Metadata = {
@@ -138,7 +140,13 @@ export default async function DashboardPage({
 }: DashboardPageProps) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login?callbackUrl=/dashboard");
+    const h = await headers();
+    const target = resolveDashboardPath(
+      h.get("x-pathname"),
+      h.get("x-search"),
+      "/dashboard",
+    );
+    redirect(`/login?callbackUrl=${encodeURIComponent(target)}`);
   }
 
   const params = await searchParams;

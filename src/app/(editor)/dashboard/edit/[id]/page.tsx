@@ -6,6 +6,7 @@ import { BlogEditor } from "@/frontend/components/editor/blog-editor";
 import { isCloudinaryConfigured } from "@/backend/lib/cloudinary";
 import { prisma } from "@/backend/lib/prisma";
 import { getCurrentUser } from "@/backend/lib/session";
+import { resolveDashboardPath } from "@/backend/lib/request-path";
 
 /* Auth + ownership enforced below — never statically cache. */
 export const dynamic = "force-dynamic";
@@ -60,15 +61,16 @@ function isPlausibleId(id: string): boolean {
 
 /**
  * Reconstruct the URL the user was on, so after login they land back where
- * they started. Uses `x-pathname`/`x-search` set by middleware — see note
- * below. Falls back to `/dashboard` when middleware isn't wired yet.
+ * they started. Uses `x-pathname`/`x-search` set by `middleware.ts`;
+ * validation lives in `backend/lib/request-path.ts`.
  */
 async function currentRequestPath(fallback: string): Promise<string> {
   const h = await headers();
-  const pathname = h.get("x-pathname");
-  if (!pathname) return fallback;
-  const search = h.get("x-search") ?? "";
-  return `${pathname}${search}`;
+  return resolveDashboardPath(
+    h.get("x-pathname"),
+    h.get("x-search"),
+    fallback,
+  );
 }
 
 /* -------------------------------------------------------------------------- */

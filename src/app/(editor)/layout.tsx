@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/backend/lib/session";
+import { resolveDashboardPath } from "@/backend/lib/request-path";
 
 /**
  * Layout for the article editor route group
@@ -34,34 +35,19 @@ export const metadata: Metadata = {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Only same-origin paths under `/dashboard` are valid post-login targets.
- * Blocks open-redirect via a forged `x-pathname` header (e.g. if middleware
- * is misconfigured to trust `x-forwarded-*`) and stays within the
- * authenticated area.
- */
-function isSafeCallbackPath(path: string): boolean {
-  if (!path.startsWith("/dashboard")) return false;
-  /* Strip any accidental newline or control char before comparison. */
-  return !/[\r\n]/.test(path);
-}
-
-/**
  * Reconstruct the URL the user was on so login returns them to the exact
  * editor — same article, same query string — not `/dashboard/new` blindly.
  *
- * Depends on `x-pathname` / `x-search` set by middleware. Without middleware
- * this falls back to `/dashboard/new`, which is the pre-existing behavior —
- * no regression for projects that haven't wired the headers yet.
- *
- * If this helper appears in a third file, lift it to
- * `@/backend/lib/request-path.ts`.
+ * `x-pathname` / `x-search` are set by `middleware.ts`. Validation lives in
+ * `backend/lib/request-path.ts` so every route applies the same rules.
  */
 async function resolveCallback(): Promise<string> {
   const h = await headers();
-  const pathname = h.get("x-pathname");
-  const search = h.get("x-search") ?? "";
-  const candidate = pathname ? `${pathname}${search}` : "";
-  return isSafeCallbackPath(candidate) ? candidate : "/dashboard/new";
+  return resolveDashboardPath(
+    h.get("x-pathname"),
+    h.get("x-search"),
+    "/dashboard/new",
+  );
 }
 
 /* -------------------------------------------------------------------------- */
