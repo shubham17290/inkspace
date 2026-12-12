@@ -38,6 +38,53 @@ enabled automatically by Auth.js on HTTPS.
   run PostgreSQL with a named volume and a non-public port, or prefer a
   managed database.
 
+### Supabase (managed PostgreSQL)
+
+InkSpace's production database runs on Supabase (PostgreSQL 17) in a
+**dedicated `inkspace` schema**. Isolating the tables in their own schema keeps
+them separate from any other application in the same project and out of
+Supabase's Data API, which only serves the `public` schema by default.
+
+Provisioned project (applied and verified 2026-12-12):
+
+| Setting | Value |
+|---|---|
+| Project name | `supabase-cinnabar-chair` |
+| Project ref | `gymyytopgilmepapfczk` |
+| Region | `us-east-1` |
+| PostgreSQL | 17.12 |
+| Schema | `inkspace` — `User`, `Blog`, `BlogStatus`, `_prisma_migrations` |
+| Supabase migration | `20261212071842_create_inkspace_schema` |
+
+Connection string — append `?schema=inkspace` to the direct connection string
+from **Project Settings → Database**:
+
+```bash
+DATABASE_URL="postgresql://postgres:<db-password>@db.gymyytopgilmepapfczk.supabase.co:5432/postgres?schema=inkspace"
+```
+
+- The **direct connection** above is the simplest and works with Prisma.
+- On **Vercel/serverless**, prefer the Supavisor pooler (Project Settings →
+  Database → Connection pooling, transaction mode, port `6543`, username
+  `postgres.gymyytopgilmepapfczk`) and append
+  `&pgbouncer=true&connection_limit=1` — transaction mode does not support
+  prepared statements.
+- Never commit the database password. Store `DATABASE_URL` in the host's
+  secret store (Vercel env vars, etc.).
+
+Migrations:
+
+```bash
+npx prisma generate
+npx prisma migrate deploy   # creates the schema if missing, then applies migrations
+```
+
+`prisma migrate deploy` creates the `inkspace` schema automatically when it is
+absent, then applies everything in `prisma/migrations`. On the provisioned
+project the initial migration (`20261108014135_init`) is recorded as applied
+(baselined), so the command is a no-op there. On a brand-new Supabase project,
+run it once after setting `DATABASE_URL` to create the schema and tables.
+
 ## Safe Prisma migration procedure
 
 ```bash
