@@ -1,9 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
-import { authRateLimiter } from "@/backend/lib/rate-limit";
+import { authRateLimiter, getClientIp } from "@/backend/lib/rate-limit";
 import { registerSchema } from "@/backend/lib/validations/auth";
 
 type AuthField = "name" | "email" | "password";
@@ -22,7 +23,12 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
   // Server-side abuse protection for account creation (checked after pure
   // request validation so invalid payloads stay cheap to reject).
   if (parsed.success) {
-    const attempt = authRateLimiter.hit(`register:${parsed.data.email}`);
+    // Rate limit per email *and* client IP: one address cannot spray many
+    // accounts, and many addresses cannot hammer one account.
+    const requestHeaders = await headers();
+    const attempt = authRateLimiter.hit(
+      `register:${parsed.data.email}:${getClientIp(requestHeaders)}`,
+    );
     if (!attempt.allowed) {
       return {
         success: false,

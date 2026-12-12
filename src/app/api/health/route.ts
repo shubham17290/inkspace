@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
+import { prisma } from "@/backend/lib/prisma";
 
 /**
  * GET /api/health            → shallow (liveness). Never touches DB.
@@ -111,7 +112,22 @@ async function runCheck(check: Check): Promise<CheckResult> {
 /*  then disabled in production (a token must still be set to call them).     */
 /* -------------------------------------------------------------------------- */
 
-const checks: Check[] = [];
+/**
+ * Registered readiness checks. These run only on `GET /api/health?deep=1`
+ * (and, in production, only with a valid `Authorization: Bearer` token).
+ * A failed `critical` check flips the response to `503 down`.
+ */
+const checks: Check[] = [
+  {
+    name: "database",
+    critical: true,
+    timeoutMs: 2000,
+    run: async () => {
+      // Lightweight connectivity probe — no model metadata required.
+      await prisma.$queryRaw`SELECT 1`;
+    },
+  },
+];
 
 /* -------------------------------------------------------------------------- */
 /*  Auth for the deep probe                                                   */

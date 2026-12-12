@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRateLimiter } from "../src/backend/lib/rate-limit";
+import {
+  createRateLimiter,
+  getClientIp,
+  getRateLimitKey,
+} from "../src/backend/lib/rate-limit";
 import { detectImageType, verifyImageSignature } from "../src/backend/lib/image-signature";
 import { canUploadCover } from "../src/backend/lib/content";
 import { getProductionEnvIssues } from "../src/backend/lib/env";
@@ -110,6 +114,21 @@ test("getProductionEnvIssues skips production-only checks outside production", (
     getProductionEnvIssues({ NODE_ENV: "development" } as NodeJS.ProcessEnv, {}),
     [],
   );
+});
+
+test("getClientIp reads the first X-Forwarded-For entry", () => {
+  assert.equal(
+    getClientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" })),
+    "1.2.3.4",
+  );
+  assert.equal(getClientIp(new Headers({})), "unknown");
+});
+
+test("getRateLimitKey combines the prefix with the client IP", () => {
+  const request = new Request("http://localhost/", {
+    headers: { "x-forwarded-for": "9.9.9.9" },
+  });
+  assert.equal(getRateLimitKey(request, "login"), "login:9.9.9.9");
 });
 
 test("oversized-file guard helper rejects anything above the 5 MB cap", () => {

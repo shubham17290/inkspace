@@ -42,6 +42,9 @@ src/
     (editor)/       new / edit article
     api/auth/[...nextauth]/  Auth.js handler
     api/upload/     authenticated Cloudinary cover uploads
+    api/health/     liveness + deep DB readiness
+    robots.ts       /robots.txt crawler rules
+    sitemap.ts      /sitemap.xml (published stories)
   frontend/         client-facing code
     components/
       ui/           shadcn-style primitives (Button, Input, Dialog, …)
@@ -52,13 +55,17 @@ src/
                     not-found-message, site-header, site-footer, user-menu
   backend/          server-side code
     actions/        server actions (auth, blog CRUD)
-    lib/            domain logic, Prisma client, validations, helpers
+    lib/            domain logic, Prisma client, validations, helpers,
+                    request-path reconstruction
     auth.ts         Auth.js configuration
     types/          type augmentations (next-auth)
+  middleware.ts     sets x-pathname / x-search for post-login redirects
+  instrumentation.ts production env validation at server startup
 prisma/             schema, migrations, seed
 public/covers/      local SVG cover art for seeded stories
-tests/              domain tests (slug, validation, sanitization)
-docs/               development and deployment guides
+tests/              domain tests (slug, validation, sanitization, request paths,
+                    formatting, URLs, rate-limit keys)
+docs/               development, deployment, rebuild blueprint, reports
 ```
 
 ## Prerequisites
@@ -170,6 +177,21 @@ npm start
   return an error and never write.
 - **Auth** is Auth.js credentials with bcrypt (cost 12) password hashing and
   30-day JWT sessions. Callback URLs are validated to keep redirects local.
+  Login and registration are rate-limited per email **and** per client IP.
+- **Startup safety:** `src/instrumentation.ts` runs `assertProductionEnv()` on
+  server boot in production, so a missing `DATABASE_URL`/`AUTH_SECRET` fails
+  fast instead of erroring on the first request.
+- **SEO:** `/robots.txt` and a dynamic `/sitemap.xml` (published stories only)
+  are generated from the database.
+- **Post-login redirects:** `src/middleware.ts` stamps `x-pathname` /
+  `x-search` on every app request; the dashboard/editor layouts reconstruct
+  the exact URL (validated to same-origin `/dashboard` paths) so sign-in
+  returns you to the article you were editing. Client-supplied headers are
+  overwritten, so the callback cannot be hijacked.
+- **Health:** `GET /api/health` is liveness only (no DB). `GET
+  /api/health?deep=1` runs a `SELECT 1` database readiness check — protected
+  by `HEALTH_CHECK_TOKEN` in production — and returns `503` when the database
+  is unreachable. Error details are redacted in production.
 - **Covers:** with Cloudinary credentials configured, authors can upload a
   file (JPG/PNG/WebP/GIF, ≤ 5 MB) through `app/api/upload`. Without
   credentials the uploader explains that and offers a paste-a-URL fallback;
@@ -188,13 +210,17 @@ npm run build       # production build
 
 **Automated checks**
 
-- `npm test` — 34/34 passing (slug normalization/uniqueness, auth & blog
-  validation, HTML sanitization, safe callback URLs).
+- `npm test` — 66 tests collected: **63 passing, 0 failing, 3 skipped** (the
+  skips are the opt-in live-auth tests, gated behind `INKSPACE_LIVE_TEST=1`).
+  Coverage: slug normalization/uniqueness, auth & blog validation, HTML
+  sanitization, safe callback URLs, rate limiting and client-IP extraction,
+  image signatures, production env validation, request-path reconstruction,
+  formatting, and URL validation.
 - `npm run lint` — clean (0 errors; the single `no-img-element` warning for
   remote cover images is documented in `blog-cover.tsx`).
 - `npm run typecheck` — passes.
-- `npm run build` — succeeds; all routes build (10 routes, production server
-  serves the same pages).
+- `npm run build` — succeeds; all routes build (11 route entries plus the
+  bundled middleware; the production server serves the same pages).
 
 **Browser testing (agent-browser + Chrome, against the production build)**
 
