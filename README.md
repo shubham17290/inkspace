@@ -71,7 +71,8 @@ docs/               development, deployment, rebuild blueprint, reports
 ## Prerequisites
 
 - Node.js 20+ and npm
-- Docker (for the local PostgreSQL container) — or any PostgreSQL 16+ server
+- Docker (for the local PostgreSQL container) — or any PostgreSQL 16+ server,
+  or a Supabase project (the production setup uses one)
 - A Cloudinary account (optional, for file uploads; URL covers work without it)
 
 ## Setup
@@ -111,6 +112,12 @@ docker run -d --name inkspace-postgres \
 If you already started it, just check it is running with `docker ps`.
 (Using your own PostgreSQL instead? Point `DATABASE_URL` at it — see
 `.env.example`.)
+
+**Prefer a managed database?** The production setup keeps InkSpace in a
+dedicated `inkspace` schema on Supabase (PostgreSQL 17). Provision it and set
+`DATABASE_URL` as described in
+[`docs/production-deployment.md`](docs/production-deployment.md#supabase-managed-postgresql).
+The local Docker container is only needed for offline development.
 
 ### 2. Configure environment variables
 
@@ -251,6 +258,18 @@ npm run build       # production build
 | 1440px desktop | home, article, dashboard, editor | Clean editorial layout |
 | 768px tablet | home | Two-column grid, desktop nav |
 | 390px mobile | home, article, dashboard, editor, mobile menu | Single column, hamburger menu, sticky Save/Publish bar; no overlaps |
+
+### Database (verified 2026-12-12)
+
+- Provisioned a dedicated `inkspace` schema (PostgreSQL 17) on the connected
+  Supabase project and applied the schema with a recorded migration
+  (`20261212071842_create_inkspace_schema`).
+- Verified live over SQL: tables, columns and defaults; unique indexes on
+  `User.email` and `Blog.slug`; the `BlogStatus` enum; the `authorId` foreign
+  key with `ON DELETE CASCADE`; and a create → read → cascade-delete round
+  trip. The co-located application's `public` schema was left untouched.
+- `prisma migrate deploy` is baselined to the existing `20261108014135_init`
+  migration, so it is a no-op on the provisioned database.
 
 ## Known limitations
 
