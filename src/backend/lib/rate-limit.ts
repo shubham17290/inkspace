@@ -70,9 +70,19 @@ export const authRateLimiter = createRateLimiter({
   windowMs: 15 * 60_000,
 });
 
+/**
+ * Best-effort client IP from a headers-like object. Trusts the first
+ * `X-Forwarded-For` entry (set by the platform proxy); falls back to
+ * `"unknown"` when the header is absent.
+ */
+export function getClientIp(headers: {
+  get(name: string): string | null;
+}): string {
+  const forwarded = headers.get("x-forwarded-for");
+  return (forwarded ?? "unknown").split(",")[0]?.trim() || "unknown";
+}
+
 /** Extracts a per-client key from an incoming request (X-Forwarded-For first). */
 export function getRateLimitKey(request: Request, prefix: string): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const ip = (forwarded ?? "unknown").split(",")[0]?.trim() || "unknown";
-  return `${prefix}:${ip}`;
+  return `${prefix}:${getClientIp(request.headers)}`;
 }
