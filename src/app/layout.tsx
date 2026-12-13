@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter, Newsreader } from "next/font/google";
 import { ThemeProvider } from "@/frontend/components/theme-provider";
 import { Toaster } from "@/frontend/components/ui/sonner";
 import "./globals.css";
@@ -37,28 +36,8 @@ export const viewport: Viewport = {
   ]
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Fonts — self-hosted by next/font, no network call on the client           */
-/* -------------------------------------------------------------------------- */
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap"
-});
-
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-fraunces",
-  display: "swap"
-});
-
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  variable: "--font-newsreader",
-  display: "swap"
-});
-
+/* Fonts use local system stacks so production builds do not depend on an
+   external Google Fonts request. */
 /* -------------------------------------------------------------------------- */
 /*  Metadata                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -160,7 +139,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: FOUC_SCRIPT }} />
       </head>
       <body
-        className={`${inter.variable} ${fraunces.variable} ${newsreader.variable} min-h-dvh font-sans antialiased`}
+        className="min-h-dvh font-sans antialiased"
       >
         <a
           href="#main-content"
