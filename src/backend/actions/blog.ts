@@ -147,7 +147,7 @@ async function createBlogWithUniqueSlug(
     try {
       return await prisma.blog.create({
         data: { ...data, slug: resolvedSlug },
-        select: { id: true, slug: true, status: true },
+        select: { id: true, slug: true, status: true, updatedAt: true },
       });
     } catch (error) {
       if (isUniqueConstraintError(error) && attempt < SLUG_RETRY_ATTEMPTS - 1) {
