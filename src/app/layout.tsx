@@ -2,26 +2,21 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, Newsreader } from "next/font/google";
 import { ThemeProvider } from "@/frontend/components/theme-provider";
 import { Toaster } from "@/frontend/components/ui/sonner";
+import {
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  getSiteUrl,
+} from "@/backend/lib/constants";
 import "./globals.css";
 
 /* -------------------------------------------------------------------------- */
-/*  Site constants — single source of truth                                   */
+/*  Site constants — shared via backend/lib/constants (single source)         */
 /* -------------------------------------------------------------------------- */
 
-const SITE_NAME = "InkSpace";
 const SITE_TAGLINE = "Stories worth keeping";
-const SITE_DESCRIPTION =
-  "An independent editorial space for considered writing on design, technology, culture, and the craft of making things.";
 
-/**
- * Canonical origin. Prefer `NEXT_PUBLIC_SITE_URL`; fall back to the legacy
- * `NEXT_PUBLIC_APP_URL` so both env-var names in the codebase resolve to the
- * same value while they're being unified. Localhost fallback keeps dev happy.
- */
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  process.env.NEXT_PUBLIC_APP_URL ??
-  "http://localhost:3000";
+/** Canonical origin — see `getSiteUrl` in constants.ts. */
+const SITE_URL = getSiteUrl();
 
 /* -------------------------------------------------------------------------- */
 /*  Viewport                                                                  */

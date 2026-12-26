@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ImagePlus, Link2, Loader2, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
 import { MAX_COVER_IMAGE_BYTES } from "@/backend/lib/constants";
-import { isHttpUrl } from "@/backend/lib/url";
+import { isHttpsUrl } from "@/backend/lib/url";
 
 type CoverUploaderProps = {
   value: string | null;
@@ -27,12 +27,10 @@ export function CoverUploader({
   const [urlInput, setUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function openFilePicker() {
-    const input = document.getElementById(
-      "cover-file-input",
-    ) as HTMLInputElement | null;
-    input?.click();
+    fileInputRef.current?.click();
   }
 
   async function handleFile(file: File) {
@@ -85,8 +83,8 @@ export function CoverUploader({
     event.preventDefault();
     const nextValue = urlInput.trim();
 
-    if (!isHttpUrl(nextValue)) {
-      setLocalError("Enter a valid http(s) image URL.");
+    if (!isHttpsUrl(nextValue)) {
+      setLocalError("Enter a valid https image URL.");
       return;
     }
 
@@ -105,6 +103,7 @@ export function CoverUploader({
   return (
     <div className="space-y-3">
       <input
+        ref={fileInputRef}
         id="cover-file-input"
         type="file"
         accept="image/jpeg,image/png,image/webp,image/gif"

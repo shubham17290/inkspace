@@ -69,9 +69,10 @@ test("getReadingTimeMinutes never returns less than one minute", () => {
   );
 });
 
-test("isValidCoverImage accepts only http(s) URLs", () => {
+test("isValidCoverImage accepts only https URLs", () => {
   assert.equal(isValidCoverImage("https://example.com/cover.jpg"), true);
-  assert.equal(isValidCoverImage("http://example.com/cover.jpg"), true);
+  // http covers would be blocked by the CSP img-src https: directive.
+  assert.equal(isValidCoverImage("http://example.com/cover.jpg"), false);
   assert.equal(isValidCoverImage("javascript:alert(1)"), false);
   assert.equal(isValidCoverImage("data:image/png;base64,abc"), false);
   assert.equal(isValidCoverImage(""), false);

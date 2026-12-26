@@ -11,6 +11,7 @@ import { EmptyState } from "@/frontend/components/empty-state";
 import { Button } from "@/frontend/components/ui/button";
 import { getDashboardData } from "@/backend/lib/dashboard";
 import { formatDate, pluralize } from "@/backend/lib/format";
+import { signOut } from "@/backend/auth";
 import { getCurrentUser } from "@/backend/lib/session";
 import { resolveDashboardPath } from "@/backend/lib/request-path";
 import { cn } from "@/backend/lib/utils";
@@ -154,7 +155,11 @@ export default async function DashboardPage({
 
   const { profile, published, drafts } = await getDashboardData(user.id);
   if (!profile) {
-    redirect("/login?callbackUrl=/dashboard");
+    // User vanished from the DB mid-session. Clear the stale JWT cookie
+    // before redirecting — plain redirect("/login") looped forever
+    // because /login used to bounce any JWT holder back to /dashboard.
+    await signOut({ redirectTo: "/login" });
+    redirect("/login");
   }
 
   const activeBlogs = activeTab === "drafts" ? drafts : published;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -39,6 +39,8 @@ export type BlogEditorInitialData = {
   coverImage: string | null;
   category: string;
   status: EditorStatus;
+  /** Last-saved timestamp, used as the optimistic-concurrency token. */
+  updatedAt?: string | Date;
 };
 
 type BlogEditorProps = {
@@ -57,6 +59,14 @@ type EditorFieldErrors = Partial<Record<EditorField, string[]>>;
 
 function statusLabel(status: EditorStatus) {
   return status === "PUBLISHED" ? "Published" : "Draft";
+}
+
+function toIsoDateString(
+  value: string | Date | undefined,
+): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 export function BlogEditor({
@@ -84,6 +94,10 @@ export function BlogEditor({
   const [saving, setSaving] = useState<EditorStatus | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<EditorFieldErrors>({});
+  const [isDirty, setIsDirty] = useState(false);
+  const [savedUpdatedAt, setSavedUpdatedAt] = useState<string | undefined>(
+    () => toIsoDateString(initialBlog?.updatedAt),
+  );
 
   useEffect(() => {
     const element = titleRef.current;
@@ -91,6 +105,29 @@ export function BlogEditor({
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
   }, [title]);
+
+  /* Warn before closing/refreshing with unsaved changes. (Client-side
+     <Link> navigation is handled separately in handleBackClick.) */
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
+
+  function handleBackClick(event: MouseEvent) {
+    if (
+      isDirty &&
+      !window.confirm(
+        "You have unsaved changes. Leave without saving?",
+      )
+    ) {
+      event.preventDefault();
+    }
+  }
 
   function clearField(field: EditorField) {
     if (fieldErrors[field]) {
@@ -100,6 +137,7 @@ export function BlogEditor({
 
   function handleTitleChange(nextTitle: string) {
     setTitle(nextTitle);
+    setIsDirty(true);
     clearField("title");
     if (!slugTouched) {
       setSlug(generateSlug(nextTitle, MAX_SLUG_LENGTH));
@@ -109,6 +147,7 @@ export function BlogEditor({
   function handleRegenerateSlug() {
     setSlug(generateSlug(title, MAX_SLUG_LENGTH));
     setSlugTouched(true);
+    setIsDirty(true);
     clearField("slug");
   }
 
@@ -160,6 +199,9 @@ export function BlogEditor({
       coverImage: coverImage ?? "",
       category,
       status: nextStatus,
+      // Optimistic-concurrency token: the server rejects the save if the
+      // article was modified elsewhere since it was loaded/last saved.
+      expectedUpdatedAt: savedUpdatedAt,
     };
 
     try {
@@ -176,6 +218,10 @@ export function BlogEditor({
       }
 
       setStatus(result.status);
+      setIsDirty(false);
+      if (result.updatedAt) {
+        setSavedUpdatedAt(result.updatedAt);
+      }
 
       if (result.status === "PUBLISHED") {
         toast.success(
@@ -220,7 +266,7 @@ export function BlogEditor({
         <div className="mx-auto flex h-[66px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
             <Button asChild variant="ghost" size="icon-sm" aria-label="Back to dashboard">
-              <Link href="/dashboard">
+              <Link href="/dashboard" onClick={handleBackClick}>
                 <ArrowLeft className="size-4" />
               </Link>
             </Button>
@@ -329,6 +375,7 @@ export function BlogEditor({
                   onChange={(event) => {
                     setSlug(event.target.value);
                     setSlugTouched(true);
+                    setIsDirty(true);
                     clearField("slug");
                   }}
                   placeholder="auto-generated-from-title"
@@ -363,6 +410,7 @@ export function BlogEditor({
               value={content}
               onChange={(html) => {
                 setContent(html);
+                setIsDirty(true);
                 clearField("content");
               }}
               error={fieldErrors.content?.[0]}
@@ -382,6 +430,7 @@ export function BlogEditor({
                   value={coverImage}
                   onChange={(next) => {
                     setCoverImage(next);
+                    setIsDirty(true);
                     clearField("coverImage");
                   }}
                   cloudinaryEnabled={cloudinaryConfigured}
@@ -401,7 +450,11 @@ export function BlogEditor({
                   id="article-category"
                   value={category}
                   onChange={(event) => {
-                    setCategory(event.target.value as BlogCategory);
+                    const next = event.target.value;
+                    if (isBlogCategory(next)) {
+                      setCategory(next);
+                      setIsDirty(true);
+                    }
                     clearField("category");
                   }}
                   disabled={saving !== null}

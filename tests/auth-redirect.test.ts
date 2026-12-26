@@ -25,3 +25,20 @@ test("getSafeCallbackUrl rejects backslash and non-string callback values", () =
   assert.equal(getSafeCallbackUrl(42), "/dashboard");
   assert.equal(getSafeCallbackUrl(null), "/dashboard");
 });
+
+test("getSafeCallbackUrl rejects percent-encoded protocol-relative tricks", () => {
+  assert.equal(getSafeCallbackUrl("/%2f%2fevil.example"), "/dashboard");
+  assert.equal(getSafeCallbackUrl("/%2Fevil.example"), "/dashboard");
+  assert.equal(getSafeCallbackUrl("/%5cevil.example"), "/dashboard");
+  assert.equal(getSafeCallbackUrl("/%5Cevil.example"), "/dashboard");
+});
+
+test("getSafeCallbackUrl rejects control chars, traversal, and oversized values", () => {
+  assert.equal(getSafeCallbackUrl("/dashboard\nhttps://evil.example"), "/dashboard");
+  assert.equal(getSafeCallbackUrl("/dashboard\r\nLocation: evil"), "/dashboard");
+  assert.equal(getSafeCallbackUrl("/dashboard/../../etc/passwd"), "/dashboard");
+  assert.equal(getSafeCallbackUrl("/dashboard/%2e%2e/etc"), "/dashboard");
+  assert.equal(getSafeCallbackUrl(`/dashboard/${"a".repeat(600)}`), "/dashboard");
+  // Backslash anywhere, not just at the start.
+  assert.equal(getSafeCallbackUrl("/dashboard\\evil"), "/dashboard");
+});

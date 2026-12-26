@@ -7,7 +7,10 @@ import { prisma } from "@/backend/lib/prisma";
 import { sanitizeBlogContent } from "@/backend/lib/content";
 import { buildUniqueSlug, generateSlug } from "@/backend/lib/slug";
 import { MAX_SLUG_LENGTH } from "@/backend/lib/constants";
-import { blogInputSchema } from "@/backend/lib/validations/blog";
+import {
+  blogInputSchema,
+  type BlogInput,
+} from "@/backend/lib/validations/blog";
 
 type BlogField =
   | "title"
@@ -23,6 +26,8 @@ export type BlogActionResult =
       id: string;
       slug: string;
       status: "DRAFT" | "PUBLISHED";
+      /** ISO timestamp of the saved row — the client's next concurrency token. */
+      updatedAt: string;
     }
   | {
       success: false;
@@ -108,6 +113,103 @@ function revalidateBlogViews(slug: string, previousSlug?: string | null) {
   }
 }
 
+type BlogWriteData = {
+  title: string;
+  slug: string;
+  content: string;
+  coverImage: string | null;
+  category: BlogInput["category"];
+  status: BlogInput["status"];
+  publishedAt: Date | null;
+};
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  );
+}
+
+/**
+ * Slug resolution + insert/update is inherently racy: two concurrent
+ * saves with the same title both resolve the same "unique" slug, and the
+ * loser hits the DB unique constraint. Retry a bounded number of times,
+ * re-resolving the slug each attempt (the winner's slug is visible by
+ * then, so the next attempt gets the `-2` suffix instead of an error).
+ */
+const SLUG_RETRY_ATTEMPTS = 3;
+
+async function createBlogWithUniqueSlug(
+  data: BlogWriteData & { authorId: string },
+) {
+  for (let attempt = 0; attempt < SLUG_RETRY_ATTEMPTS; attempt += 1) {
+    const resolvedSlug = await resolveUniqueSlug(data.slug, data.title);
+    try {
+      return await prisma.blog.create({
+        data: { ...data, slug: resolvedSlug },
+        select: { id: true, slug: true, status: true, updatedAt: true },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error) && attempt < SLUG_RETRY_ATTEMPTS - 1) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error("Unreachable: slug retry loop exhausted without a result.");
+}
+
+/** Thrown when `expectedUpdatedAt` no longer matches — someone else saved first. */
+class BlogConflictError extends Error {
+  constructor() {
+    super("Blog was modified since it was loaded.");
+    this.name = "BlogConflictError";
+  }
+}
+
+/**
+ * Update with optimistic concurrency: the `where` clause pins `updatedAt`
+ * to the value the client loaded (or last saved), via `updateMany` whose
+ * affected-row count tells us whether the row still matched. A count of
+ * 0 means another tab/session saved first — we surface a conflict instead
+ * of silently clobbering their version. Legacy callers without a token
+ * skip the check (`expectedUpdatedAt` undefined).
+ */
+async function updateBlogWithUniqueSlug(
+  id: string,
+  data: BlogWriteData,
+  expectedUpdatedAt?: Date,
+) {
+  for (let attempt = 0; attempt < SLUG_RETRY_ATTEMPTS; attempt += 1) {
+    const resolvedSlug = await resolveUniqueSlug(data.slug, data.title, id);
+    try {
+      const result = await prisma.blog.updateMany({
+        where: {
+          id,
+          ...(expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {}),
+        },
+        data: { ...data, slug: resolvedSlug },
+      });
+      if (result.count === 0) {
+        throw new BlogConflictError();
+      }
+      return await prisma.blog.findUniqueOrThrow({
+        where: { id },
+        select: { id: true, slug: true, status: true, updatedAt: true },
+      });
+    } catch (error) {
+      if (error instanceof BlogConflictError) {
+        throw error;
+      }
+      if (isUniqueConstraintError(error) && attempt < SLUG_RETRY_ATTEMPTS - 1) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error("Unreachable: slug retry loop exhausted without a result.");
+}
+
 export async function createBlogAction(
   input: unknown,
 ): Promise<BlogActionResult> {
@@ -129,26 +231,18 @@ export async function createBlogAction(
   }
 
   const { title, slug, content, coverImage, category, status } = parsed.data;
-  const resolvedSlug = await resolveUniqueSlug(slug, title);
   const publishedAt = status === "PUBLISHED" ? new Date() : null;
 
   try {
-    const blog = await prisma.blog.create({
-      data: {
-        title,
-        slug: resolvedSlug,
-        content,
-        coverImage: coverImage || null,
-        category,
-        status,
-        publishedAt,
-        authorId: session.user.id,
-      },
-      select: {
-        id: true,
-        slug: true,
-        status: true,
-      },
+    const blog = await createBlogWithUniqueSlug({
+      title,
+      slug,
+      content,
+      coverImage: coverImage || null,
+      category,
+      status,
+      publishedAt,
+      authorId: session.user.id,
     });
 
     revalidateBlogViews(blog.slug);
@@ -158,6 +252,7 @@ export async function createBlogAction(
       id: blog.id,
       slug: blog.slug,
       status: blog.status,
+      updatedAt: blog.updatedAt.toISOString(),
     };
   } catch (error) {
     if (
@@ -230,30 +325,36 @@ export async function updateBlogAction(
   }
 
   const { title, slug, content, coverImage, category, status } = parsed.data;
-  const resolvedSlug = await resolveUniqueSlug(slug, title, existing.id);
   const publishedAt =
     status === "PUBLISHED"
       ? (existing.publishedAt ?? new Date())
       : null;
 
+  // Optimistic-concurrency token (not part of the Zod schema — read from
+  // the raw input). Absent/invalid = legacy caller, check skipped.
+  const expectedRaw =
+    input && typeof input === "object"
+      ? (input as Record<string, unknown>).expectedUpdatedAt
+      : undefined;
+  const expectedUpdatedAt =
+    typeof expectedRaw === "string" && !Number.isNaN(Date.parse(expectedRaw))
+      ? new Date(expectedRaw)
+      : undefined;
+
   try {
-    const blog = await prisma.blog.update({
-      where: { id: existing.id },
-      data: {
+    const blog = await updateBlogWithUniqueSlug(
+      existing.id,
+      {
         title,
-        slug: resolvedSlug,
+        slug,
         content,
         coverImage: coverImage || null,
         category,
         status,
         publishedAt,
       },
-      select: {
-        id: true,
-        slug: true,
-        status: true,
-      },
-    });
+      expectedUpdatedAt,
+    );
 
     revalidateBlogViews(blog.slug, existing.slug);
 
@@ -262,6 +363,7 @@ export async function updateBlogAction(
       id: blog.id,
       slug: blog.slug,
       status: blog.status,
+      updatedAt: blog.updatedAt.toISOString(),
     };
   } catch (error) {
     if (
@@ -274,6 +376,14 @@ export async function updateBlogAction(
         fieldErrors: {
           slug: ["That URL is already in use."],
         },
+      };
+    }
+
+    if (error instanceof BlogConflictError) {
+      return {
+        success: false,
+        message:
+          "This article has changed since you opened the editor. Reload the page to see the latest version before saving again.",
       };
     }
 

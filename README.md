@@ -79,7 +79,7 @@ docs/               development, deployment, rebuild blueprint, reports
 
 ```bash
 git clone <your-repo-url>
-cd "blogging application"
+cd inkspace
 npm install
 ```
 
@@ -140,7 +140,7 @@ Fill in `.env` (never commit real secrets):
 ### 3. Create the database schema
 
 ```bash
-npx prisma migrate dev --name init
+npx prisma migrate deploy   # applies the committed migration in prisma/migrations/
 ```
 
 ### 4. Seed demo content
@@ -217,7 +217,7 @@ npm run build       # production build
 
 **Automated checks**
 
-- `npm test` — 66 tests collected: **63 passing, 0 failing, 3 skipped** (the
+- `npm test` — 73 tests collected: **70 passing, 0 failing, 3 skipped** (the
   skips are the opt-in live-auth tests, gated behind `INKSPACE_LIVE_TEST=1`).
   Coverage: slug normalization/uniqueness, auth & blog validation, HTML
   sanitization, safe callback URLs, rate limiting and client-IP extraction,
@@ -262,8 +262,8 @@ npm run build       # production build
 ### Database (verified 2026-12-12)
 
 - Provisioned a dedicated `inkspace` schema (PostgreSQL 17) on the connected
-  Supabase project and applied the schema with a recorded migration
-  (`20261212071842_create_inkspace_schema`).
+  Supabase project and applied the schema with a recorded Supabase-side migration
+  (not tracked in this repo's `prisma/migrations/`; that history is baselined, see below).
 - Verified live over SQL: tables, columns and defaults; unique indexes on
   `User.email` and `Blog.slug`; the `BlogStatus` enum; the `authorId` foreign
   key with `ON DELETE CASCADE`; and a create → read → cascade-delete round

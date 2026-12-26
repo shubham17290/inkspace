@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # Dummy values only — the production build is dynamic and does not
+      # query the database at build time; Prisma just needs a URL string
+      # for `prisma generate`. Never reuse these anywhere real.
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/inkspace?schema=public"
+      AUTH_SECRET: "ci-only-dummy-secret-0123456789abcdef0123456789"
+      NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

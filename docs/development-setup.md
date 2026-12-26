@@ -13,7 +13,7 @@ the documented runbook behind the commands already in `README.md`.
 
 ```bash
 git clone <your-repo-url>
-cd "blogging application"
+cd inkspace
 npm install
 ```
 

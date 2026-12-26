@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
+import { getSafeCallbackUrl } from "@/backend/lib/auth-redirect";
 import { authRateLimiter, getRateLimitKey } from "@/backend/lib/rate-limit";
 import { loginSchema } from "@/backend/lib/validations/auth";
 
@@ -30,14 +31,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        // Server-side abuse protection: cap credential attempts per email,
-        // scoped to the client IP so a single address cannot spray many
-        // accounts and many addresses cannot spray one account. Failures stay
-        // generic so the response never reveals account state.
-        const attempt = authRateLimiter.hit(
-          `login:${parsed.data.email}:${getRateLimitKey(request, "login")}`,
-        );
-        if (!attempt.allowed) {
+        // Server-side abuse protection: cap *failed* credential attempts
+        // per email, scoped to the client IP so a single address cannot
+        // spray many accounts and many addresses cannot spray one account.
+        // Failures stay generic so the response never reveals account
+        // state. Successful logins reset the bucket instead of consuming
+        // quota, so legitimate sign-ins can't lock the user out.
+        const limiterKey = `login:${parsed.data.email}:${getRateLimitKey(request, "login")}`;
+        if (!authRateLimiter.peek(limiterKey).allowed) {
           return null;
         }
 
@@ -52,6 +53,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
 
         if (!user) {
+          authRateLimiter.hit(limiterKey);
           await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
           return null;
         }
@@ -62,8 +64,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         );
 
         if (!passwordMatches) {
+          authRateLimiter.hit(limiterKey);
           return null;
         }
+
+        authRateLimiter.reset(limiterKey);
 
         return {
           id: user.id,
@@ -74,6 +79,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
+    /**
+     * Explicit redirect allowlist: only same-origin paths survive, as a
+     * second line of defence behind `getSafeCallbackUrl` on the forms.
+     * Without this, behaviour depends entirely on Auth.js defaults and
+     * the weaker of the two page-level validators.
+     */
+    redirect({ url, baseUrl }) {
+      const base = baseUrl.replace(/\/+$/, "");
+      if (url.startsWith(base)) {
+        try {
+          const parsed = new URL(url);
+          return `${base}${getSafeCallbackUrl(`${parsed.pathname}${parsed.search}`)}`;
+        } catch {
+          return `${base}/dashboard`;
+        }
+      }
+      return `${base}${getSafeCallbackUrl(url)}`;
+    },
     jwt({ token, user }) {
       if (user?.id) {
         token.id = user.id;
