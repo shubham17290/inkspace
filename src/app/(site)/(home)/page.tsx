@@ -12,9 +12,15 @@ import {
 import { BlogCard, FeaturedArticle } from "@/frontend/components/blog-card";
 import { EmptyState } from "@/frontend/components/empty-state";
 import { Button } from "@/frontend/components/ui/button";
-import { getPublishedBlogs } from "@/backend/lib/blogs";
+import {
+  getPublishedBlogs,
+  getPublishedBlogsCount
+} from "@/backend/lib/blogs";
 import {
   BLOG_CATEGORIES,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  getSiteUrl,
   isBlogCategory,
   type BlogCategory
 } from "@/backend/lib/constants";
@@ -25,11 +31,10 @@ import { cn } from "@/backend/lib/utils";
 /*  Site constants — reuse these if you later add an OG route or sitemap.     */
 /* -------------------------------------------------------------------------- */
 
-const SITE_NAME = "InkSpace";
 const SITE_TAGLINE = "Ideas worth slowing down for.";
-const SITE_DESCRIPTION =
-  "An independent editorial space for essays on design, technology, culture, and craft. Written to be read — not scrolled.";
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkspace.example";
+/** Canonical origin — shared helper (previously fell back to a hard-coded
+ *  `inkspace.example`, which leaked into production JSON-LD URLs). */
+const SITE_URL = getSiteUrl();
 
 /* -------------------------------------------------------------------------- */
 /*  Metadata                                                                  */
@@ -64,10 +69,15 @@ type HomePageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function buildHomeHref(query: string, category: BlogCategory | "") {
+function buildHomeHref(
+  query: string,
+  category: BlogCategory | "",
+  page = 1
+) {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (category) params.set("category", category);
+  if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/?${search}#latest` : "/#latest";
 }
@@ -174,10 +184,45 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     : "";
 
   const isFiltering = Boolean(query || category);
-  const blogs = await getPublishedBlogs({ query, category, limit: 31 });
 
-  const featured = isFiltering ? null : (blogs[0] ?? null);
-  const latest = isFiltering ? blogs : blogs.slice(1);
+  /* Pagination: page 1 unfiltered shows featured + PAGE_SIZE latest;
+     every other page (and all filtered views) shows PAGE_SIZE. The count
+     query drives accurate totals instead of the old hard cap of 31,
+     which made post #32+ unreachable by browsing. */
+  const PAGE_SIZE = 30;
+  const rawPage = typeof params.page === "string" ? params.page : "";
+  const parsedPage = Number.parseInt(rawPage, 10);
+  const requestedPage =
+    Number.isFinite(parsedPage) && parsedPage > 0
+      ? Math.min(parsedPage, 1000)
+      : 1;
+
+  const totalCount = await getPublishedBlogsCount({ query, category });
+  const totalPages = isFiltering
+    ? Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+    : totalCount <= PAGE_SIZE + 1
+      ? 1
+      : 1 + Math.ceil((totalCount - (PAGE_SIZE + 1)) / PAGE_SIZE);
+  const page = Math.min(requestedPage, totalPages);
+
+  const skip = isFiltering
+    ? (page - 1) * PAGE_SIZE
+    : page === 1
+      ? 0
+      : PAGE_SIZE + 1 + (page - 2) * PAGE_SIZE;
+  const fetchLimit = !isFiltering && page === 1 ? PAGE_SIZE + 1 : PAGE_SIZE;
+  const blogs = await getPublishedBlogs({
+    query,
+    category,
+    limit: fetchLimit,
+    skip
+  });
+
+  const featured =
+    !isFiltering && page === 1 ? (blogs[0] ?? null) : null;
+  const latest = !isFiltering && page === 1 ? blogs.slice(1) : blogs;
+  const hasPrevPage = page > 1;
+  const hasNextPage = page < totalPages;
 
   const resultLabel = query
     ? category
@@ -187,16 +232,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? `${category} stories`
       : "Latest stories";
 
-  const hasContent = blogs.length > 0;
+  const hasContent = totalCount > 0;
   /* Hide the whole "latest" section on an empty, unfiltered site — the
      hero empty state already does that job. */
   const showLatestSection = isFiltering || hasContent;
 
   const resultsSummary = isFiltering
-    ? blogs.length === 0
+    ? totalCount === 0
       ? "No stories matched your search."
-      : `${pluralize(blogs.length, "story", "stories")} found.`
-    : "Fresh writing from the InkSpace desk.";
+      : totalPages > 1
+        ? `${pluralize(totalCount, "story", "stories")} found. Page ${page} of ${totalPages}.`
+        : `${pluralize(totalCount, "story", "stories")} found.`
+    : totalPages > 1 && page > 1
+      ? `Fresh writing from the InkSpace desk. Page ${page} of ${totalPages}.`
+      : "Fresh writing from the InkSpace desk.";
 
   /* --------------------------- Structured data ---------------------------- */
   const jsonLd = {
@@ -224,7 +273,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               name: "Recent stories on InkSpace",
               itemListElement: blogs.slice(0, 10).map((blog, i) => ({
                 "@type": "ListItem",
-                position: i + 1,
+                position: skip + i + 1,
                 url: `${SITE_URL}/blog/${blog.slug}`
               }))
             }
@@ -289,8 +338,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <div className="min-w-0 lg:pt-1">
             {featured ? (
               <FeaturedArticle blog={featured} />
-            ) : isFiltering ? (
-              <FilterSummary resultLabel={resultLabel} count={blogs.length} />
+            ) : isFiltering || page > 1 ? (
+              /* Page 2+ (unfiltered) has no featured post either — show the
+                 summary panel instead of the misleading blank-page state. */
+              <FilterSummary
+                resultLabel={
+                  !isFiltering && page > 1
+                    ? `Latest stories, page ${page}`
+                    : resultLabel
+                }
+                count={totalCount}
+              />
             ) : (
               <EmptyState
                 icon={Feather}
@@ -428,6 +486,45 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               }
               className="mt-10"
             />
+          ) : null}
+
+          {totalPages > 1 ? (
+            <nav
+              aria-label="Pagination"
+              className="mt-12 flex items-center justify-between gap-3"
+            >
+              {hasPrevPage ? (
+                <Button asChild variant="outline">
+                  <Link href={buildHomeHref(query, category, page - 1)}>
+                    Previous
+                  </Link>
+                </Button>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm text-muted opacity-50"
+                >
+                  Previous
+                </span>
+              )}
+              <span className="text-sm text-muted" role="status">
+                Page {page} of {totalPages}
+              </span>
+              {hasNextPage ? (
+                <Button asChild variant="outline">
+                  <Link href={buildHomeHref(query, category, page + 1)}>
+                    Next
+                  </Link>
+                </Button>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm text-muted opacity-50"
+                >
+                  Next
+                </span>
+              )}
+            </nav>
           ) : null}
 
           {!isFiltering && latest.length === 0 && featured ? (

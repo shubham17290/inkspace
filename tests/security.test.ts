@@ -64,6 +64,23 @@ test("createRateLimiter allows under-limit and blocks over-limit in a window", (
   assert.equal(limiter.hit("user", now + 60_000).allowed, true);
 });
 
+test("createRateLimiter peek does not consume quota; reset clears failures", () => {
+  const now = 1_700_000_000_000;
+  const limiter = createRateLimiter({ max: 2, windowMs: 60_000 });
+  // Peeking repeatedly never consumes quota.
+  assert.equal(limiter.peek("user", now).allowed, true);
+  assert.equal(limiter.peek("user", now).allowed, true);
+  limiter.hit("user", now);
+  limiter.hit("user", now);
+  // Budget exhausted: peek blocks without another hit.
+  assert.equal(limiter.peek("user", now).allowed, false);
+  assert.ok(limiter.peek("user", now).retryAfterMs > 0);
+  // Successful login path resets the bucket.
+  limiter.reset("user");
+  assert.equal(limiter.peek("user", now).allowed, true);
+  assert.equal(limiter.hit("user", now).allowed, true);
+});
+
 test("createRateLimiter caps memory with oldest-bucket eviction", () => {
   const limiter = createRateLimiter({ max: 1, windowMs: 60_000, maxBuckets: 2 });
   limiter.hit("a", 0);
@@ -91,6 +108,42 @@ test("getProductionEnvIssues passes with a valid production configuration", () =
         "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
       AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
       NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+    },
+  );
+  assert.deepEqual(issues, []);
+});
+
+test("getProductionEnvIssues rejects placeholder AUTH_SECRET values", () => {
+  for (const placeholder of [
+    "replace-with-a-long-random-secret",
+    "replace-me-with-a-real-secret-value",
+    "change-me-for-local-dev-only-here",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  ]) {
+    const issues = getProductionEnvIssues(
+      { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+      {
+        DATABASE_URL:
+          "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
+        AUTH_SECRET: placeholder,
+        NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+      },
+    );
+    assert.ok(
+      issues.some((i) => i.includes("placeholder")),
+      `expected ${placeholder} to be rejected as a placeholder`,
+    );
+  }
+});
+
+test("getProductionEnvIssues accepts NEXT_PUBLIC_SITE_URL without APP_URL", () => {
+  const issues = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    {
+      DATABASE_URL:
+        "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
+      AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+      NEXT_PUBLIC_SITE_URL: "https://blog.example.com",
     },
   );
   assert.deepEqual(issues, []);

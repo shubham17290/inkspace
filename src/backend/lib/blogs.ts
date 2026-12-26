@@ -28,13 +28,14 @@ type PublishedBlogsOptions = {
   query?: string;
   category?: BlogCategory | "";
   limit?: number;
+  skip?: number;
 };
 
-export async function getPublishedBlogs({
-  query,
-  category,
-  limit = 31,
-}: PublishedBlogsOptions = {}): Promise<PublicBlog[]> {
+/** Shared filter for the list/count queries so they can never drift apart. */
+function buildPublishedWhere(
+  query: string | undefined,
+  category: BlogCategory | "" | undefined,
+): Prisma.BlogWhereInput {
   const where: Prisma.BlogWhereInput = {
     status: "PUBLISHED",
   };
@@ -56,11 +57,55 @@ export async function getPublishedBlogs({
     where.category = category;
   }
 
+  return where;
+}
+
+export async function getPublishedBlogs({
+  query,
+  category,
+  limit = 31,
+  skip = 0,
+}: PublishedBlogsOptions = {}): Promise<PublicBlog[]> {
   return prisma.blog.findMany({
-    where,
+    where: buildPublishedWhere(query, category),
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+    skip,
     take: limit,
     select: publicBlogSelect,
+  });
+}
+
+/** Total matching published posts — for accurate counts and pagination. */
+export async function getPublishedBlogsCount({
+  query,
+  category,
+}: Pick<PublishedBlogsOptions, "query" | "category"> = {}): Promise<number> {
+  return prisma.blog.count({
+    where: buildPublishedWhere(query, category),
+  });
+}
+
+export type PublishedBlogSummary = {
+  slug: string;
+  publishedAt: Date | null;
+  createdAt: Date;
+};
+
+/**
+ * Slim slug/date projection for the sitemap. Deliberately excludes the
+ * full `content` column (up to 200 KB per post) that `getPublishedBlogs`
+ * returns — the sitemap previously hauled every body just to read slugs.
+ */
+export async function getPublishedBlogSummaries({
+  skip = 0,
+  take = 1000,
+}: { skip?: number; take?: number } = {}): Promise<PublishedBlogSummary[]> {
+  return prisma.blog.findMany({
+    where: { status: "PUBLISHED" },
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+    skip,
+    take,
+    select: { slug: true, publishedAt: true, createdAt: true },
   });
 }
 

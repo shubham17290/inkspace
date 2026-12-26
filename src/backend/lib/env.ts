@@ -6,6 +6,44 @@
 
 const MIN_SECRET_LENGTH = 32;
 
+/**
+ * Exact placeholder values shipped in `.env.example` / docs. The example
+ * secret is 33 characters, so a length-only check would happily accept
+ * the publicly known value in production — sessions would then be signed
+ * with a secret from the repository. Reject known placeholders outright,
+ * plus generic "replace-me" / "change-me" style values.
+ */
+const PLACEHOLDER_SECRETS = new Set([
+  "replace-with-a-long-random-secret",
+  "replace-with-a-random-secret",
+  "replace-me",
+  "change-me",
+  "change-me-for-local-dev-only",
+  "your-secret-here",
+  "your-auth-secret",
+  "example-secret",
+  "secret",
+]);
+
+function isPlaceholderSecret(value: string): boolean {
+  const normalized = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  if (PLACEHOLDER_SECRETS.has(normalized)) {
+    return true;
+  }
+  if (
+    normalized.startsWith("replace-") ||
+    normalized.startsWith("change-me") ||
+    normalized.startsWith("your-") ||
+    normalized.includes("change-me") ||
+    normalized.includes("placeholder")
+  ) {
+    return true;
+  }
+  // All-same-character fillers such as "xxxx…" or "1111…".
+  const compact = normalized.replace(/-/g, "");
+  return compact.length > 0 && [...compact].every((c) => c === compact[0]);
+}
+
 function parseHttpUrl(value: string): URL | null {
   try {
     return new URL(value);
@@ -37,17 +75,26 @@ export function getProductionEnvIssues(
     issues.push(
       "AUTH_SECRET is required in production. Generate one with: node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"",
     );
+  } else if (isPlaceholderSecret(authSecret)) {
+    issues.push(
+      "AUTH_SECRET looks like a placeholder/example value (e.g. from .env.example). Generate a real random secret with: node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"",
+    );
   } else if (authSecret.length < MIN_SECRET_LENGTH) {
     issues.push(`AUTH_SECRET must be at least ${MIN_SECRET_LENGTH} characters long.`);
   }
 
-  const appUrl = loaded.NEXT_PUBLIC_APP_URL ?? "";
-  if (!appUrl.trim()) {
-    issues.push("NEXT_PUBLIC_APP_URL is required in production (public https:// URL of the app).");
+  // Either env-var name works — code prefers NEXT_PUBLIC_SITE_URL and
+  // falls back to NEXT_PUBLIC_APP_URL (see getSiteUrl in constants.ts),
+  // so the validator must accept whichever one is configured.
+  const appUrl = (
+    loaded.NEXT_PUBLIC_APP_URL || loaded.NEXT_PUBLIC_SITE_URL || ""
+  ).trim();
+  if (!appUrl) {
+    issues.push("NEXT_PUBLIC_APP_URL (or NEXT_PUBLIC_SITE_URL) is required in production (public https:// URL of the app).");
   } else {
     const url = parseHttpUrl(appUrl);
     if (!url || url.protocol !== "https:") {
-      issues.push("NEXT_PUBLIC_APP_URL should be an https:// URL in production.");
+      issues.push("NEXT_PUBLIC_APP_URL/NEXT_PUBLIC_SITE_URL should be an https:// URL in production.");
     }
   }
 
@@ -76,6 +123,7 @@ export function assertProductionEnv(): void {
     DATABASE_URL: process.env.DATABASE_URL,
     AUTH_SECRET: process.env.AUTH_SECRET,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
     CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
     CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,

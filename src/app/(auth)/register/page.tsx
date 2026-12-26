@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/backend/auth";
 import { RegisterForm } from "@/frontend/components/auth/register-form";
+import { getCurrentUser } from "@/backend/lib/session";
 import { getSafeCallbackUrl } from "@/backend/lib/auth-redirect";
 
 export const metadata: Metadata = {
@@ -16,8 +16,9 @@ type RegisterPageProps = {
 export default async function RegisterPage({
   searchParams,
 }: RegisterPageProps) {
-  const session = await auth();
-  if (session?.user?.id) {
+  // DB-verified (not raw JWT) — see login/page.tsx.
+  const user = await getCurrentUser();
+  if (user) {
     redirect("/dashboard");
   }
 

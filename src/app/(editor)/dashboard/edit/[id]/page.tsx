@@ -41,7 +41,8 @@ const getBlogForEdit = cache(async (id: string, userId: string) => {
       content: true,
       coverImage: true,
       category: true,
-      status: true
+      status: true,
+      updatedAt: true
     }
   });
 });

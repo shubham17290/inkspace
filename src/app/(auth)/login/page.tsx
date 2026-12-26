@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/backend/auth";
 import { LoginForm } from "@/frontend/components/auth/login-form";
+import { getCurrentUser } from "@/backend/lib/session";
 import { getSafeCallbackUrl } from "@/backend/lib/auth-redirect";
 
 export const metadata: Metadata = {
@@ -14,8 +14,10 @@ type LoginPageProps = {
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const session = await auth();
-  if (session?.user?.id) {
+  // DB-verified (not raw JWT): a stale session for a deleted user must
+  // show the login form, not bounce to /dashboard forever.
+  const user = await getCurrentUser();
+  if (user) {
     redirect("/dashboard");
   }
 

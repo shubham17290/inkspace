@@ -54,7 +54,7 @@ Provisioned project (applied and verified 2026-12-12):
 | Region | `us-east-1` |
 | PostgreSQL | 17.12 |
 | Schema | `inkspace` — `User`, `Blog`, `BlogStatus`, `_prisma_migrations` |
-| Supabase migration | `20261212071842_create_inkspace_schema` |
+| Supabase-side migration (applied outside this repo; Prisma history baselined to `20261108014135_init`) | `20261212071842_create_inkspace_schema` |
 
 Connection string — append `?schema=inkspace` to the direct connection string
 from **Project Settings → Database**:

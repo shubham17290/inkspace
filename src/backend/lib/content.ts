@@ -1,7 +1,7 @@
 import sanitizeHtml from "sanitize-html";
 import readingTime from "reading-time";
 import { MAX_COVER_IMAGE_BYTES } from "@/backend/lib/constants";
-import { isHttpUrl } from "@/backend/lib/url";
+import { isHttpsUrl } from "@/backend/lib/url";
 
 const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: [
@@ -87,7 +87,9 @@ export function getReadingTimeMinutes(content: string): number {
 }
 
 export function isValidCoverImage(value: string): boolean {
-  return isHttpUrl(value);
+  // HTTPS only: the CSP `img-src https:` directive would block http:
+  // covers in the browser even though they previously saved cleanly.
+  return isHttpsUrl(value);
 }
 
 export function canUploadCover(file: { size: number; type: string }): {

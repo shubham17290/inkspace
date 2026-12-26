@@ -57,8 +57,19 @@ export async function POST(request: Request) {
   }
 
   /* ── 2. Cheap body-size pre-check (header only, no parsing) ─────────── */
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+  /* `Content-Length` is required: without it (chunked bodies) we cannot
+     bound the payload before `formData()` buffers it all in memory, so
+     reject outright instead of parsing an unbounded body. Browsers
+     sending FormData always set Content-Length. */
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader === null) {
+    return jsonError("The upload could not be read. Please try again.", 400);
+  }
+  const contentLength = Number(contentLengthHeader);
+  if (!Number.isFinite(contentLength) || contentLength <= 0) {
+    return jsonError("The upload could not be read. Please try again.", 400);
+  }
+  if (contentLength > MAX_REQUEST_BYTES) {
     return jsonError("The image exceeds the maximum size.", 413);
   }
 
