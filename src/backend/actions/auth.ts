@@ -4,8 +4,22 @@ import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
-import { authRateLimiter, getClientIp } from "@/backend/lib/rate-limit";
+import {
+  authRateLimiter,
+  createLazyRateLimiter,
+  getClientIp,
+  hashRateLimitKeyPart,
+} from "@/backend/lib/rate-limit";
 import { registerSchema } from "@/backend/lib/validations/auth";
+import { issueEmailVerificationToken } from "@/backend/lib/auth-token-store";
+import { sendVerificationEmail } from "@/backend/lib/email";
+
+// Same shared bucket the resend action uses (getSharedRateLimiter caches
+// by name): registration kickstarts the 5-minute resend cooldown.
+const verifyResendLimiter = createLazyRateLimiter("verify-resend", {
+  max: 1,
+  windowMs: 5 * 60_000,
+});
 
 type AuthField = "name" | "email" | "password";
 
@@ -26,8 +40,8 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
     // Rate limit per email *and* client IP: one address cannot spray many
     // accounts, and many addresses cannot hammer one account.
     const requestHeaders = await headers();
-    const attempt = authRateLimiter.hit(
-      `register:${parsed.data.email}:${getClientIp(requestHeaders)}`,
+    const attempt = await authRateLimiter.hit(
+      `register:${hashRateLimitKeyPart(parsed.data.email)}:${getClientIp(requestHeaders)}`,
     );
     if (!attempt.allowed) {
       return {
@@ -73,13 +87,15 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
 
   const passwordHash = await bcrypt.hash(password, 12);
 
+  let createdUser: { id: string; email: string; name: string } | null = null;
   try {
-    await prisma.user.create({
+    createdUser = await prisma.user.create({
       data: {
         name,
         email,
         passwordHash,
       },
+      select: { id: true, email: true, name: true },
     });
   } catch (error) {
     if (
@@ -100,6 +116,29 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
       success: false,
       message: "We could not create your account. Please try again.",
     };
+  }
+
+  // Phase 06: issue + email a verification token. A delivery failure
+  // never fails registration — the account exists (unverified) and the
+  // dashboard banner can resend. On success, start the resend cooldown.
+  if (createdUser) {
+    try {
+      const rawToken = await issueEmailVerificationToken(createdUser.id);
+      const sent = await sendVerificationEmail(createdUser, rawToken);
+      if (!sent.ok) {
+        console.error("[auth] verification email failed", {
+          userId: createdUser.id,
+          error: sent.error,
+        });
+      } else {
+        await verifyResendLimiter.hit(createdUser.id);
+      }
+    } catch (error) {
+      console.error("[auth] verification email failed", {
+        userId: createdUser.id,
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
   }
 
   return { success: true };
