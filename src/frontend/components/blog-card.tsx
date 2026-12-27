@@ -25,6 +25,7 @@ export function BlogCard({ blog, priority = false }: BlogCardProps) {
             src={blog.coverImage}
             alt={blog.title}
             priority={priority}
+            width={800}
             className="aspect-[16/10] w-full [&_img]:transition-transform [&_img]:duration-500 [&_img]:ease-out group-hover:[&_img]:scale-[1.025]"
           />
         </div>
@@ -84,6 +85,7 @@ export function FeaturedArticle({ blog }: { blog: PublicBlog }) {
             src={blog.coverImage}
             alt={blog.title}
             priority
+            width={1400}
             className="aspect-[16/10] w-full [&_img]:transition-transform [&_img]:duration-700 [&_img]:ease-out group-hover:[&_img]:scale-[1.02]"
           />
         </div>

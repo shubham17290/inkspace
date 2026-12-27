@@ -1,10 +1,14 @@
 import { cn } from "@/backend/lib/utils";
+import { optimizeCloudinaryUrl } from "@/backend/lib/image-url";
 
 type BlogCoverProps = {
   src?: string | null;
   alt: string;
   className?: string;
   priority?: boolean;
+  /** Delivery width for Cloudinary covers (Phase 09); ignored for
+      non-Cloudinary sources. Cards ~800, heroes ~1600. */
+  width?: number;
 };
 
 export function BlogCover({
@@ -12,6 +16,7 @@ export function BlogCover({
   alt,
   className,
   priority = false,
+  width = 1200,
 }: BlogCoverProps) {
   return (
     <div
@@ -24,7 +29,7 @@ export function BlogCover({
         // Covers may come from Cloudinary or a user-provided https URL.
         // eslint-disable-next-line @next/next/no-img-element -- remote cover hosts are not known at build time.
         <img
-          src={src}
+          src={optimizeCloudinaryUrl(src, width)}
           alt={alt}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
