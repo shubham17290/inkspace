@@ -14,6 +14,13 @@ stories from a private writer's desk.
   `/register`, `/dashboard`, `/dashboard/new`, `/dashboard/edit/[id]`.
 - **Auth:** registration with duplicate-email handling, credentials login,
   logout, and protected routes that redirect to `/login?callbackUrl=…`.
+- **Account recovery:** forgot-password flow with hashed, single-use,
+  expiring (1h) tokens sent by email; completing a reset invalidates
+  every existing session. Requests never reveal whether an email exists.
+- **Email verification:** new accounts verify their email address
+  before they can publish (drafts are always allowed); the token is
+  hashed, single-use, and expires after 24h. Accounts that existed
+  before this feature were grandfathered as verified by the migration.
 - **Authoring:** TipTap rich-text editor (bold, italic, underline,
   strikethrough, headings, lists, blockquote, code block, divider, undo/redo),
   title-to-slug generation with manual override, duplicate-slug prevention
@@ -136,6 +143,12 @@ Fill in `.env` (never commit real secrets):
 | `CLOUDINARY_CLOUD_NAME` | No | Enables file uploads for covers |
 | `CLOUDINARY_API_KEY` | No | Enables file uploads for covers |
 | `CLOUDINARY_API_SECRET` | No | Enables file uploads for covers |
+| `RESEND_API_KEY` | Yes (prod) | Sends password-reset and verification emails. Required in production — the app refuses to boot without it |
+| `EMAIL_FROM` | Yes (prod) | Verified sender, e.g. `InkSpace <noreply@your-domain>` (domain must be verified in Resend) |
+| `UPSTASH_REDIS_REST_URL` | Yes (prod) | Shared rate-limit store across serverless instances. Required in production; dev falls back to per-instance memory limits |
+| `UPSTASH_REDIS_REST_TOKEN` | Yes (prod) | Upstash Redis REST token |
+| `HEALTH_CHECK_TOKEN` | No | Bearer token required for `GET /api/health?deep=1` in production |
+| `TEST_DATABASE_URL` | No | Isolated `*test*` database used only by `npm run test:integration`; never point it at production |
 
 ### 3. Create the database schema
 
@@ -203,29 +216,60 @@ npm start
   file (JPG/PNG/WebP/GIF, ≤ 5 MB) through `app/api/upload`. Without
   credentials the uploader explains that and offers a paste-a-URL fallback;
   publishing works either way. Seeded stories use local SVG cover art.
+  Uploads are streamed with a hard byte cap enforced *while* reading
+  (a lying or missing `Content-Length` cannot exhaust memory), and the
+  file type is verified from magic bytes, never the client's claim.
+- **Recovery tokens:** raw tokens are 32 random bytes; only their
+  SHA-256 hashes are stored. Consumption is a single conditional
+  update inside a transaction, so replay and concurrent double-spend
+  are impossible. A password reset stamps `tokensValidAfter`, and
+  every protected action/API re-validates the session against the
+  database, so pre-reset sessions stop working immediately.
+- **Email (Resend):** a server-only mailer (`lib/email.ts`) with
+  branded, escaped templates. Links use the canonical site URL.
+  Delivery failures never report false success and never consume a
+  token; local dev without a key prints links to the console, and
+  tests use an in-memory transport. Secrets and tokens are never logged.
+- **Rate limiting (Upstash):** production uses a shared Redis
+  fixed-window limiter for auth, recovery, and upload endpoints and
+  fails closed when Redis is unreachable; the per-instance memory
+  limiter is development/test only.
+- **Dashboard pagination:** the writer dashboard fetches one page
+  (20 items, hard max 50) per tab server-side with exact counts and
+  stable `updatedAt` ordering; only list metadata is queried, never
+  article bodies.
 
 ## Testing
 
 ```bash
-npm test            # domain tests — slug, validation, sanitization
+npm test            # domain tests — slug, validation, sanitization,
+                    # auth tokens, email, rate limiting, pagination, streaming
 npm run lint        # ESLint
 npm run typecheck   # TypeScript
+npm run test:integration  # DB-backed tests (needs a `*test*` Postgres; see below)
 npm run build       # production build
 ```
 
-### Report (verified 2026-11-08)
+### Report (verified 2026-12-26)
 
 **Automated checks**
 
-- `npm test` — 73 tests collected: **70 passing, 0 failing, 3 skipped** (the
+- `npm test` — 104 tests collected: **101 passing, 0 failing, 3 skipped** (the
   skips are the opt-in live-auth tests, gated behind `INKSPACE_LIVE_TEST=1`).
   Coverage: slug normalization/uniqueness, auth & blog validation, HTML
   sanitization, safe callback URLs, rate limiting and client-IP extraction,
   image signatures, production env validation, request-path reconstruction,
+  recovery-token hashing, email rendering/transport, async rate limiting,
+  pagination math, and the bounded streaming body reader.
   formatting, and URL validation.
 - `npm run lint` — clean (0 errors; the single `no-img-element` warning for
   remote cover images is documented in `blog-cover.tsx`).
-- `npm run typecheck` — passes.
+- `npm run test:integration` — 44 DB-backed tests (server actions, API
+  routes, account recovery, dashboard pagination) run in CI against an
+  isolated PostgreSQL service (`inkspace_test`, migrations applied via
+  `prisma migrate deploy`). Locally they skip unless `TEST_DATABASE_URL`
+  points at a database whose name contains `test`.
+- `npm run typecheck` — passes (run in CI with the generated Prisma client).
 - `npm run build` — succeeds; all routes build (11 route entries plus the
   bundled middleware; the production server serves the same pages).
 
@@ -278,10 +322,15 @@ npm run build       # production build
   pasting an `http(s)` image URL (verified working).
 - **Covers are plain `<img>` elements** because remote cover hosts are not
   known at build time; they are lazy-loaded below the fold.
-- **No email verification or password reset.** Registration signs you in
-  immediately; account recovery is out of MVP scope.
+- **Production needs Resend + Upstash accounts.** The app refuses to boot
+  in production without `RESEND_API_KEY`/`EMAIL_FROM` (with the sending
+  domain verified in Resend) and Upstash Redis credentials; without
+  them, auth/recovery/uploads fail closed instead of silently degrading.
+- **Email verification is enforced for publishing.** Registration signs
+  you in immediately and drafts always work, but the email must be
+  verified before the first publish (resend is cooldown-limited).
 - **Dev/prod styling parity:** the production build is the tested target;
   `npm run dev` works identically but with slower first compiles.
-- **Single-page server rendering:** the homepage lists up to 31 published
-  stories; pagination is not needed at MVP scale.
+- **Homepage is not paginated:** the homepage lists up to 31 published
+  stories. The writer dashboard is server-side paginated (20/page, max 50).
 #
