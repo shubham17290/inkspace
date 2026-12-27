@@ -94,16 +94,25 @@ async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
    publishes/unpublishes. Route stays force-dynamic; only the data
    read is cached. Falls back to a direct build outside Next's cache
    context (tests/scripts). */
-const cachedSitemapEntries = unstable_cache(
-  buildSitemapEntries,
-  ["sitemap-entries"],
-  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
-);
+let cachedSitemapEntriesFn:
+  | (() => Promise<MetadataRoute.Sitemap>)
+  | null
+  | undefined;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
-    return await cachedSitemapEntries();
+    if (cachedSitemapEntriesFn === undefined) {
+      cachedSitemapEntriesFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(buildSitemapEntries, ["sitemap-entries"], {
+              tags: [PUBLIC_BLOG_TAG],
+              revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+            })
+          : null;
+    }
+    if (cachedSitemapEntriesFn) return await cachedSitemapEntriesFn();
   } catch {
-    return buildSitemapEntries();
+    /* fall through to a direct build */
   }
+  return buildSitemapEntries();
 }

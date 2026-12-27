@@ -195,6 +195,9 @@ function installFrameworkFakes(): void {
   installFake("next/cache", {
     revalidatePath: () => {},
     revalidateTag: () => {},
+    // Identity: outside a Next server there is no Data Cache store, so
+    // cached wrappers must behave as direct calls (Phase 09).
+    unstable_cache: (fn: (...args: never[]) => unknown) => fn,
   });
 
   // Cloudinary (Phase 07): fake uploader with the callback streaming

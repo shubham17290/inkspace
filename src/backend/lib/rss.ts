@@ -146,16 +146,27 @@ export async function getFeedItems(limit: number): Promise<RssItem[]> {
    The feed route already sends HTTP cache headers; this additionally
    avoids rebuilding items at the origin on edge-cache misses. */
 
-const cachedFeedItems = unstable_cache(
-  (limit: number) => getFeedItems(limit),
-  ["rss-feed-items"],
-  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
-);
+// Lazily constructed + typeof-guarded (see blogs.ts).
+let cachedFeedItemsFn: ((limit: number) => Promise<RssItem[]>) | null | undefined;
 
 export async function getCachedFeedItems(limit: number): Promise<RssItem[]> {
   try {
-    return await cachedFeedItems(limit);
+    if (cachedFeedItemsFn === undefined) {
+      cachedFeedItemsFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (n: number) => getFeedItems(n),
+              ["rss-feed-items"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedFeedItemsFn) return await cachedFeedItemsFn(limit);
   } catch {
-    return getFeedItems(limit);
+    /* fall through to the direct query */
   }
+  return getFeedItems(limit);
 }

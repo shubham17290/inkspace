@@ -180,27 +180,42 @@ export async function getAuthorSitemapEntries({
    Same results as the direct queries; purged by the shared
    `published-blogs` tag on any blog/profile mutation. */
 
-const cachedPublicAuthor = unstable_cache(
-  (username: string) => getPublicAuthor(username),
-  ["public-author"],
-  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
-);
-
-const cachedAuthorPublishedPage = unstable_cache(
-  (username: string, options?: { page?: number; pageSize?: number }) =>
-    getAuthorPublishedPage(username, options),
-  ["author-published-page"],
-  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
-);
+// Lazily constructed + typeof-guarded (see blogs.ts): importing this
+// lib must never depend on a working Data Cache store.
+let cachedPublicAuthorFn:
+  | ((username: string) => Promise<PublicAuthor | null>)
+  | null
+  | undefined;
+let cachedAuthorPublishedPageFn:
+  | ((
+      username: string,
+      options?: { page?: number; pageSize?: number },
+    ) => Promise<AuthorPage | null>)
+  | null
+  | undefined;
 
 export async function getCachedPublicAuthor(
   username: string,
 ): Promise<PublicAuthor | null> {
   try {
-    return await cachedPublicAuthor(username);
+    if (cachedPublicAuthorFn === undefined) {
+      cachedPublicAuthorFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (u: string) => getPublicAuthor(u),
+              ["public-author"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedPublicAuthorFn) return await cachedPublicAuthorFn(username);
   } catch {
-    return getPublicAuthor(username);
+    /* fall through to the direct query */
   }
+  return getPublicAuthor(username);
 }
 
 export async function getCachedAuthorPublishedPage(
@@ -208,8 +223,24 @@ export async function getCachedAuthorPublishedPage(
   options?: { page?: number; pageSize?: number },
 ): Promise<AuthorPage | null> {
   try {
-    return await cachedAuthorPublishedPage(username, options);
+    if (cachedAuthorPublishedPageFn === undefined) {
+      cachedAuthorPublishedPageFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (u: string, o?: { page?: number; pageSize?: number }) =>
+                getAuthorPublishedPage(u, o),
+              ["author-published-page"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedAuthorPublishedPageFn)
+      return await cachedAuthorPublishedPageFn(username, options);
   } catch {
-    return getAuthorPublishedPage(username, options);
+    /* fall through to the direct query */
   }
+  return getAuthorPublishedPage(username, options);
 }

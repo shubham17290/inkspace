@@ -146,42 +146,71 @@ export async function getPublishedBlogsCount({
    functions correct outside a Next server context (tests/scripts),
    where unstable_cache has no store to read from. */
 
-const cachedPublishedBlogs = unstable_cache(
-  (args: PublishedBlogsOptions) => getPublishedBlogs(args),
-  ["published-blogs-page"],
-  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
-);
+// unstable_cache is constructed lazily (and typeof-guarded): module
+// graphs that stub `next/cache` (integration harness) or run outside a
+// Next server must import this lib without crashing — the wrappers then
+// degrade to the direct queries, which is the correct behavior there.
+type PublishedBlogsCountArgs = Pick<
+  PublishedBlogsOptions,
+  "query" | "category" | "tagSlug" | "authorUsername"
+>;
 
-const cachedPublishedBlogsCount = unstable_cache(
-  (args: Pick<
-    PublishedBlogsOptions,
-    "query" | "category" | "tagSlug" | "authorUsername"
-  >) => getPublishedBlogsCount(args),
-  ["published-blogs-count"],
-  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
-);
+let cachedPublishedBlogsFn:
+  | ((args: PublishedBlogsOptions) => Promise<PublicBlog[]>)
+  | null
+  | undefined;
+let cachedPublishedBlogsCountFn:
+  | ((args: PublishedBlogsCountArgs) => Promise<number>)
+  | null
+  | undefined;
 
 export async function getCachedPublishedBlogs(
   args: PublishedBlogsOptions = {},
 ): Promise<PublicBlog[]> {
   try {
-    return await cachedPublishedBlogs(args);
+    if (cachedPublishedBlogsFn === undefined) {
+      cachedPublishedBlogsFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (a: PublishedBlogsOptions) => getPublishedBlogs(a),
+              ["published-blogs-page"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedPublishedBlogsFn) return await cachedPublishedBlogsFn(args);
   } catch {
-    return getPublishedBlogs(args);
+    /* fall through to the direct query */
   }
+  return getPublishedBlogs(args);
 }
 
 export async function getCachedPublishedBlogsCount(
-  args: Pick<
-    PublishedBlogsOptions,
-    "query" | "category" | "tagSlug" | "authorUsername"
-  > = {},
+  args: PublishedBlogsCountArgs = {},
 ): Promise<number> {
   try {
-    return await cachedPublishedBlogsCount(args);
+    if (cachedPublishedBlogsCountFn === undefined) {
+      cachedPublishedBlogsCountFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (a: PublishedBlogsCountArgs) => getPublishedBlogsCount(a),
+              ["published-blogs-count"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedPublishedBlogsCountFn)
+      return await cachedPublishedBlogsCountFn(args);
   } catch {
-    return getPublishedBlogsCount(args);
+    /* fall through to the direct query */
   }
+  return getPublishedBlogsCount(args);
 }
 
 /**
