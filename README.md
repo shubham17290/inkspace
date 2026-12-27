@@ -279,6 +279,17 @@ npm start
   `dc:creator` for authors — no email exposure), per-article OG/Twitter
   metadata with a generated default card, and BlogPosting JSON-LD with
   script-breakout-safe serialization.
+- **Editor experience (Phase 08):** draft autosave (2s debounce, single-flight,
+  token-rotating optimistic concurrency, backoff retries) for drafts only —
+  published articles are never silently rewritten or unpublished by autosave.
+  A save-status indicator reflects real server acknowledgements (unsaved /
+  saving / saved / failed-with-retry / offline). Unsaved work is mirrored to
+  per-user, per-article `localStorage` recovery records: returning writers are
+  offered restore/discard, and stale records never overwrite newer server
+  content. Keyboard shortcuts (Mod+B/I/U/K/S, Mod+Alt+1/2/0 headings/paragraph,
+  Mod+Z/Shift+Z) with in-UI hints, a paragraph control, selected-image
+  alignment controls, image-upload retry, a two-step publish confirmation, and
+  save-before-publish flushing are included. No schema or env changes.
 
 ## Testing
 
@@ -295,7 +306,7 @@ npm run build       # production build
 
 **Automated checks**
 
-- `npm test` — 141 tests collected: **138 passing, 0 failing, 3 skipped** (the
+- `npm test` — 153 tests collected: **150 passing, 0 failing, 3 skipped** (the
   skips are the opt-in live-auth tests, gated behind `INKSPACE_LIVE_TEST=1`).
   Coverage: slug normalization/uniqueness, auth & blog validation, HTML
   sanitization, safe callback URLs, rate limiting and client-IP extraction,
@@ -305,7 +316,7 @@ npm run build       # production build
   formatting, and URL validation.
 - `npm run lint` — clean (0 errors; the single `no-img-element` warning for
   remote cover images is documented in `blog-cover.tsx`).
-- `npm run test:integration` — 57 DB-backed tests (server actions, API
+- `npm run test:integration` — 60 DB-backed tests (server actions, API
   routes, account recovery, dashboard pagination) run in CI against an
   isolated PostgreSQL service (`inkspace_test`, migrations applied via
   `prisma migrate deploy`). Locally they skip unless `TEST_DATABASE_URL`

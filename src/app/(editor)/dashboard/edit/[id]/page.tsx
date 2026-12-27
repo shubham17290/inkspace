@@ -152,6 +152,7 @@ export default async function EditBlogPage({ params }: EditBlogPageProps) {
        autosave timers) can leak across articles. */}
       <BlogEditor
         key={blog.id}
+        userId={user.id}
         initialBlog={{
           ...blog,
           tags: blog.blogTags.map((link) => link.tag.name),
