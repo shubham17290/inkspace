@@ -191,7 +191,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
      which made post #32+ unreachable by browsing. */
   const PAGE_SIZE = 30;
   const rawPage = typeof params.page === "string" ? params.page : "";
-  const parsedPage = Number.parseInt(rawPage, 10);
+  // Strict digits only: parseInt would silently accept "2abc" or "2.9".
+  const parsedPage = /^\d+$/.test(rawPage) ? Number.parseInt(rawPage, 10) : NaN;
   const requestedPage =
     Number.isFinite(parsedPage) && parsedPage > 0
       ? Math.min(parsedPage, 1000)

@@ -188,3 +188,40 @@ test("oversized-file guard helper rejects anything above the 5 MB cap", () => {
   assert.equal(canUploadCover({ size: 5 * 1024 * 1024 + 1, type: "image/png" }).ok, false);
   assert.equal(canUploadCover({ size: 5 * 1024 * 1024, type: "image/png" }).ok, true);
 });
+
+test("getProductionEnvIssues checks SITE_URL before APP_URL (runtime precedence)", () => {
+  // Regression: getSiteUrl() prefers NEXT_PUBLIC_SITE_URL, but the
+  // validator checked NEXT_PUBLIC_APP_URL first — an http:// SITE_URL
+  // passed validation whenever a valid APP_URL was also set.
+  const base = {
+    DATABASE_URL:
+      "postgresql://app:secret@db.example.com:5432/inkspace?schema=public",
+    AUTH_SECRET:
+      "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+  };
+  const issues = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    {
+      ...base,
+      NEXT_PUBLIC_SITE_URL: "http://blog.example.com",
+      NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+    },
+  );
+  assert.ok(
+    issues.some((i) => i.includes("https://")),
+    `expected https issue, got: ${issues.join("; ")}`,
+  );
+  // And the mirror image (good SITE_URL, bad APP_URL) passes, since
+  // SITE_URL is the one the app actually uses.
+  assert.deepEqual(
+    getProductionEnvIssues(
+      { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+      {
+        ...base,
+        NEXT_PUBLIC_SITE_URL: "https://blog.example.com",
+        NEXT_PUBLIC_APP_URL: "http://blog.example.com",
+      },
+    ),
+    [],
+  );
+});

@@ -2,7 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
-import { getSafeCallbackUrl } from "@/backend/lib/auth-redirect";
+import { resolveAuthRedirect } from "@/backend/lib/auth-redirect";
 import { authRateLimiter, getRateLimitKey } from "@/backend/lib/rate-limit";
 import { loginSchema } from "@/backend/lib/validations/auth";
 
@@ -86,16 +86,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
      * the weaker of the two page-level validators.
      */
     redirect({ url, baseUrl }) {
-      const base = baseUrl.replace(/\/+$/, "");
-      if (url.startsWith(base)) {
-        try {
-          const parsed = new URL(url);
-          return `${base}${getSafeCallbackUrl(`${parsed.pathname}${parsed.search}`)}`;
-        } catch {
-          return `${base}/dashboard`;
-        }
-      }
-      return `${base}${getSafeCallbackUrl(url)}`;
+      return resolveAuthRedirect(url, baseUrl);
     },
     jwt({ token, user }) {
       if (user?.id) {

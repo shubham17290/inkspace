@@ -85,9 +85,11 @@ export function getProductionEnvIssues(
 
   // Either env-var name works — code prefers NEXT_PUBLIC_SITE_URL and
   // falls back to NEXT_PUBLIC_APP_URL (see getSiteUrl in constants.ts),
-  // so the validator must accept whichever one is configured.
+  // so the validator must check them in that same order. (It previously
+  // checked APP_URL first, which let an insecure http:// SITE_URL sail
+  // through validation whenever a valid APP_URL was also present.)
   const appUrl = (
-    loaded.NEXT_PUBLIC_APP_URL || loaded.NEXT_PUBLIC_SITE_URL || ""
+    loaded.NEXT_PUBLIC_SITE_URL || loaded.NEXT_PUBLIC_APP_URL || ""
   ).trim();
   if (!appUrl) {
     issues.push("NEXT_PUBLIC_APP_URL (or NEXT_PUBLIC_SITE_URL) is required in production (public https:// URL of the app).");

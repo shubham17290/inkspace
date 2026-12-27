@@ -9,7 +9,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
 import { MAX_COVER_IMAGE_BYTES } from "@/backend/lib/constants";
-import { isHttpsUrl } from "@/backend/lib/url";
+import { isHttpsUrl, isSameOriginPath } from "@/backend/lib/url";
 
 type CoverUploaderProps = {
   value: string | null;
@@ -36,8 +36,10 @@ export function CoverUploader({
   async function handleFile(file: File) {
     setLocalError(null);
 
-    if (!file.type.startsWith("image/")) {
-      setLocalError("Please choose an image file.");
+    // Mirror the server whitelist so unsupported types (SVG, AVIF, …)
+    // fail here with a clear message instead of a round-trip error.
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      setLocalError("Please choose a JPG, PNG, WebP, or GIF image.");
       return;
     }
 
@@ -83,8 +85,8 @@ export function CoverUploader({
     event.preventDefault();
     const nextValue = urlInput.trim();
 
-    if (!isHttpsUrl(nextValue)) {
-      setLocalError("Enter a valid https image URL.");
+    if (!isHttpsUrl(nextValue) && !isSameOriginPath(nextValue)) {
+      setLocalError("Enter a valid https image URL, or a same-origin path such as /covers/my-cover.svg.");
       return;
     }
 

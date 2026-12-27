@@ -4,6 +4,7 @@ import {
   buildUniqueSlug,
   generateSlug,
   isValidSlug,
+  slugCandidate,
 } from "../src/backend/lib/slug";
 
 test("generateSlug makes a lowercase hyphenated slug", () => {
@@ -70,4 +71,17 @@ test("isValidSlug rejects malformed slugs", () => {
   ]) {
     assert.equal(isValidSlug(value), false, `expected ${value} to be invalid`);
   }
+});
+
+test("slugCandidate matches buildUniqueSlug numbering and length caps", () => {
+  assert.equal(slugCandidate("Field Notes", 1), "field-notes");
+  assert.equal(slugCandidate("Field Notes", 2), "field-notes-2");
+  assert.equal(
+    slugCandidate("Field Notes", 3, 100),
+    buildUniqueSlug("Field Notes", ["field-notes", "field-notes-2"]),
+  );
+  const long = slugCandidate("a".repeat(200), 2, 100);
+  assert.equal(long.length, 100);
+  assert.ok(long.endsWith("-2"));
+  assert.ok(isValidSlug(long));
 });
