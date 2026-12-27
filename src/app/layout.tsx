@@ -75,8 +75,14 @@ export const metadata: Metadata = {
   publisher: SITE_NAME,
 
   /* Every page inherits `/` unless it overrides — child routes should
-     override with their own canonical. */
-  alternates: { canonical: "/" },
+     override with their own canonical. `types` advertises the RSS feed
+     (<link rel="alternate">) so readers/feeds auto-discover /feed.xml. */
+  alternates: {
+    canonical: "/",
+    types: {
+      "application/rss+xml": [{ url: "/feed.xml", title: `${SITE_NAME} RSS feed` }],
+    },
+  },
 
   /* Stop iOS from turning phone-like strings into tel: links. */
   formatDetection: { telephone: false, email: false, address: false },

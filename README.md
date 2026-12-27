@@ -10,8 +10,13 @@ stories from a private writer's desk.
 
 ## What's included
 
-- **Pages:** `/` (home), `/blog/[slug]` (article reading), `/login`,
-  `/register`, `/dashboard`, `/dashboard/new`, `/dashboard/edit/[id]`.
+- **Pages:** `/` (home), `/blog/[slug]` (article reading), `/author/[username]`,
+  `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`,
+  `/dashboard`, `/dashboard/new`, `/dashboard/edit/[id]`, `/dashboard/media`,
+  `/dashboard/settings`, `/preview/[token]` (private draft links), `/feed.xml` (RSS).
+  Every route segment has a loading skeleton, so navigation updates instantly
+  while the server component streams in; known-missing pages render a
+  contextual 404 inside the right layout (site / desk / editor / auth).
 - **Auth:** registration with duplicate-email handling, credentials login,
   logout, and protected routes that redirect to `/login?callbackUrl=…`.
 - **Account recovery:** forgot-password flow with hashed, single-use,

@@ -5,6 +5,7 @@ const footerLinks = [
   { href: "/#latest", label: "Stories" },
   { href: "/#about", label: "About" },
   { href: "/dashboard/new", label: "Start writing" },
+  { href: "/feed.xml", label: "RSS feed" },
 ];
 
 export function SiteFooter() {

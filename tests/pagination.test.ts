@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  parsePageParam,
   resolvePage,
   resolvePageSize,
   totalPagesFor,
@@ -36,4 +37,16 @@ test("totalPagesFor always yields at least one page", () => {
   assert.equal(totalPagesFor(20, 20), 1);
   assert.equal(totalPagesFor(21, 20), 2);
   assert.equal(totalPagesFor(100, 20), 5);
+});
+
+test("parsePageParam accepts only plain positive digit strings", () => {
+  assert.equal(parsePageParam("1"), 1);
+  assert.equal(parsePageParam("42"), 42);
+  assert.equal(parsePageParam("007"), 7);
+  for (const value of [undefined, "", "0", "-1", "2abc", "2.9", " 2", "2 ", "1e3", "abc"]) {
+    assert.equal(parsePageParam(value), undefined, `expected ${JSON.stringify(value)} to be undefined`);
+  }
+  // Repeated params: first value wins (matches other searchParams readers).
+  assert.equal(parsePageParam(["3", "9"]), 3);
+  assert.equal(parsePageParam([]), undefined);
 });

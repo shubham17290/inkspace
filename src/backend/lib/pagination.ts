@@ -35,3 +35,20 @@ export function resolvePage(
 export function totalPagesFor(totalCount: number, pageSize: number): number {
   return Math.max(1, Math.ceil(totalCount / pageSize));
 }
+
+/**
+ * Parse a `?page=` search param strictly: only plain digit strings count
+ * ("2abc", "2.9", "-1", "" → undefined → callers fall back to page 1 via
+ * `resolvePage`). Single source of truth so home, dashboard, media, and
+ * author pages can never drift apart on what a valid page param is.
+ */
+export function parsePageParam(
+  value: string | string[] | undefined,
+): number | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
