@@ -46,8 +46,30 @@ export function getSiteUrl(
   return raw.replace(/\/+$/, "");
 }
 
+export const MAX_BIO_LENGTH = 500;
+export const MAX_TAGS_PER_ARTICLE = 5;
+export const MAX_TAG_NAME_LENGTH = 30;
+export const MAX_TAG_SLUG_LENGTH = 50;
+export const PREVIEW_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const FEED_DEFAULT_LIMIT = 20;
+export const FEED_MAX_LIMIT = 50;
+
 export const MAX_COVER_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_CONTENT_LENGTH = 200_000;
 export const MAX_TITLE_LENGTH = 120;
 export const MAX_SLUG_LENGTH = 100;
 export const MIN_PUBLISHED_CONTENT_LENGTH = 80;
+
+/**
+ * Optional X/Twitter handle for `twitter:site` metadata, from the
+ * server-only TWITTER_HANDLE env var (with or without "@"). Returns
+ * undefined when unset/invalid so metadata simply omits the field.
+ */
+export function getTwitterHandle(
+  env: { TWITTER_HANDLE?: string } = process.env as {
+    TWITTER_HANDLE?: string;
+  },
+): string | undefined {
+  const raw = env.TWITTER_HANDLE?.trim().replace(/^@+/, "");
+  return raw && /^[A-Za-z0-9_]{1,15}$/.test(raw) ? `@${raw}` : undefined;
+}
