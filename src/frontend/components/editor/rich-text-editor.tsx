@@ -151,6 +151,7 @@ export function RichTextEditor({
   const [linkError, setLinkError] = useState<string | null>(null);
   const [imagePanelOpen, setImagePanelOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
+  const [imageAlt, setImageAlt] = useState("");
   const [imageAlign, setImageAlign] = useState<ImageAlign>("center");
   const [imageError, setImageError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -238,6 +239,7 @@ export function RichTextEditor({
       .run();
     setImagePanelOpen(false);
     setImageUrl("");
+    setImageAlt("");
     setImageError(null);
   }
 
@@ -257,7 +259,7 @@ export function RichTextEditor({
       );
       return;
     }
-    insertImageAtCursor(src, "");
+    insertImageAtCursor(src, imageAlt.trim());
   }
 
   async function handleImageFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
@@ -276,11 +278,15 @@ export function RichTextEditor({
     setUploadProgress(0);
     try {
       const url = await uploadInlineImage(file, setUploadProgress);
-      const alt = file.name
+      // Author-supplied alt text wins; filename-derived alt
+      // ("IMG 2041") is screen-reader noise, so only use it as a
+      // last-resort hint when the author left the field empty and the
+      // filename actually describes something.
+      const filenameAlt = file.name
         .replace(/\.[^.]+$/, "")
         .replace(/[-_]+/g, " ")
         .trim();
-      insertImageAtCursor(url, alt);
+      insertImageAtCursor(url, imageAlt.trim() || filenameAlt);
     } catch (error) {
       setImageError(
         error instanceof Error ? error.message : "The image could not be uploaded.",
@@ -495,7 +501,7 @@ export function RichTextEditor({
                     handleInsertImageFromUrl();
                   }
                 }}
-                placeholder="https://…"
+                placeholder="/covers/photo.jpg or Cloudinary URL"
                 className="h-9 min-w-52 flex-1 rounded-md border border-line bg-surface px-3 text-[13px] text-ink outline-none placeholder:text-muted/70 focus:border-line-strong focus:ring-2 focus:ring-accent/20"
               />
               <fieldset className="inline-flex items-center gap-1" aria-label="Image alignment">
@@ -528,6 +534,21 @@ export function RichTextEditor({
               >
                 Insert at cursor
               </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label htmlFor="editor-image-alt" className="sr-only">
+                Image description (alt text)
+              </label>
+              <input
+                id="editor-image-alt"
+                type="text"
+                value={imageAlt}
+                onChange={(event) => setImageAlt(event.target.value)}
+                maxLength={200}
+                placeholder="Describe the image for screen readers (alt text)"
+                className="h-9 min-w-52 flex-1 rounded-md border border-line bg-surface px-3 text-[13px] text-ink outline-none placeholder:text-muted/70 focus:border-line-strong focus:ring-2 focus:ring-accent/20"
+              />
             </div>
 
             {imageError ? (

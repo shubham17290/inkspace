@@ -90,6 +90,9 @@ export async function destroyImageAsset(publicId: string): Promise<boolean> {
   const client = configureCloudinary();
   const result = await client.uploader.destroy(publicId, {
     resource_type: "image",
+    // Without invalidation the CDN can keep serving the cached asset
+    // at the same URL after deletion.
+    invalidate: true,
   });
   return result?.result === "ok" || result?.result === "not found";
 }

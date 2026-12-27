@@ -106,28 +106,31 @@ export async function getUserMediaPage(
 }
 
 /**
- * Count articles by this author whose stored HTML references the media
- * URL. The Prisma `contains` filter is a coarse pre-filter (LIKE
- * wildcards in URLs could over-match); the exact substring check in JS
- * is authoritative, so counts never overstate references.
+ * Count articles — by ANY author — whose stored HTML references this
+ * asset. Scoping to the media owner would let deletion break another
+ * author's published article that hotlinked the image. Matching is on
+ * the Cloudinary publicId (a substring of secureUrl and of every
+ * transformed variant URL, e.g. `w_800`), not the full URL. The Prisma
+ * `contains` filter is a coarse pre-filter (LIKE wildcards could
+ * over-match); the exact substring check in JS is authoritative, so
+ * counts never overstate references.
  */
 async function countArticleReferences(
-  authorId: string,
-  secureUrl: string,
+  publicId: string,
 ): Promise<{ total: number; published: number }> {
   const candidates = await prisma.blog.findMany({
     where: {
-      authorId,
       OR: [
-        { content: { contains: secureUrl } },
-        { coverImage: secureUrl },
+        { content: { contains: publicId } },
+        { coverImage: { contains: publicId } },
       ],
     },
     select: { status: true, content: true, coverImage: true },
   });
   const referenced = candidates.filter(
     (blog) =>
-      blog.content.includes(secureUrl) || blog.coverImage === secureUrl,
+      blog.content.includes(publicId) ||
+      (blog.coverImage?.includes(publicId) ?? false),
   );
   return {
     total: referenced.length,
@@ -172,7 +175,7 @@ export async function deleteUserMedia(input: {
     return { ok: false, reason: "not_found" };
   }
 
-  const refs = await countArticleReferences(input.userId, media.secureUrl);
+  const refs = await countArticleReferences(media.publicId);
   if (refs.published > 0) {
     return {
       ok: false,
@@ -186,6 +189,20 @@ export async function deleteUserMedia(input: {
     return { ok: false, reason: "not_configured" };
   }
 
+  // Re-check immediately before destroying: an article referencing the
+  // asset may have been published since the first count. (Still not
+  // atomic with the provider call, but it narrows the window to the
+  // destroy request itself.)
+  const recheck = await countArticleReferences(media.publicId);
+  if (recheck.published > 0) {
+    return {
+      ok: false,
+      reason: "referenced_by_published",
+      publishedRefs: recheck.published,
+      totalRefs: recheck.total,
+    };
+  }
+
   let destroyed = false;
   try {
     destroyed = await destroyImageAsset(media.publicId);
@@ -196,6 +213,8 @@ export async function deleteUserMedia(input: {
     return { ok: false, reason: "provider_failed" };
   }
 
-  await prisma.media.delete({ where: { id: media.id } });
+  // deleteMany: a concurrent delete of the same row is success, not a
+  // P2025 500.
+  await prisma.media.deleteMany({ where: { id: media.id } });
   return { ok: true };
 }
