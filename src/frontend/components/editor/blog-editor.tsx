@@ -215,6 +215,12 @@ export function BlogEditor({
         : await createBlogAction(payload);
 
       if (!result.success) {
+        // Partial save (article written, tag sync failed): adopt the
+        // fresh concurrency token so "save again" isn't rejected as a
+        // stale-editor conflict.
+        if (result.updatedAt) {
+          setSavedUpdatedAt(result.updatedAt);
+        }
         setFormError(result.message);
         setFieldErrors(result.fieldErrors ?? {});
         toast.error(result.message);

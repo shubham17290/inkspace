@@ -41,6 +41,13 @@ export type BlogActionResult =
       success: false;
       message: string;
       fieldErrors?: Partial<Record<BlogField, string[]>>;
+      /**
+       * Present when the article row was saved but a follow-up step
+       * (tag sync) failed: the fresh concurrency token, so the client
+       * can re-save instead of hitting the optimistic-lock guard with
+       * its now-stale token.
+       */
+      updatedAt?: string;
     };
 
 export type DeleteBlogResult =
@@ -448,6 +455,7 @@ export async function updateBlogAction(
         success: false,
         message:
           "The article was saved, but its tags could not be updated. Please save again.",
+        updatedAt: blog.updatedAt.toISOString(),
       };
     }
 
