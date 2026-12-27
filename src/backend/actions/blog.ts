@@ -2,7 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/backend/auth";
+import { getCurrentUser } from "@/backend/lib/session";
 import { prisma } from "@/backend/lib/prisma";
 import { sanitizeBlogContent } from "@/backend/lib/content";
 import { buildUniqueSlug, generateSlug } from "@/backend/lib/slug";
@@ -213,8 +213,8 @@ async function updateBlogWithUniqueSlug(
 export async function createBlogAction(
   input: unknown,
 ): Promise<BlogActionResult> {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
     return {
       success: false,
       message: "You need to sign in to save an article.",
@@ -231,6 +231,13 @@ export async function createBlogAction(
   }
 
   const { title, slug, content, coverImage, category, status } = parsed.data;
+  if (status === "PUBLISHED" && !currentUser.emailVerifiedAt) {
+    return {
+      success: false,
+      message:
+        "Please verify your email before publishing. Check your inbox for the verification link — drafts are unaffected.",
+    };
+  }
   const publishedAt = status === "PUBLISHED" ? new Date() : null;
 
   try {
@@ -242,7 +249,7 @@ export async function createBlogAction(
       category,
       status,
       publishedAt,
-      authorId: session.user.id,
+      authorId: currentUser.id,
     });
 
     revalidateBlogViews(blog.slug);
@@ -280,8 +287,8 @@ export async function updateBlogAction(
   id: unknown,
   input: unknown,
 ): Promise<BlogActionResult> {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
     return {
       success: false,
       message: "You need to sign in to save an article.",
@@ -298,7 +305,7 @@ export async function updateBlogAction(
   const existing = await prisma.blog.findFirst({
     where: {
       id,
-      authorId: session.user.id,
+      authorId: currentUser.id,
     },
     select: {
       id: true,
@@ -325,6 +332,13 @@ export async function updateBlogAction(
   }
 
   const { title, slug, content, coverImage, category, status } = parsed.data;
+  if (status === "PUBLISHED" && !currentUser.emailVerifiedAt) {
+    return {
+      success: false,
+      message:
+        "Please verify your email before publishing. Check your inbox for the verification link — drafts are unaffected.",
+    };
+  }
   const publishedAt =
     status === "PUBLISHED"
       ? (existing.publishedAt ?? new Date())
@@ -396,8 +410,8 @@ export async function updateBlogAction(
 }
 
 export async function deleteBlogAction(id: unknown): Promise<DeleteBlogResult> {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
     return {
       success: false,
       message: "You need to sign in to delete an article.",
@@ -414,7 +428,7 @@ export async function deleteBlogAction(id: unknown): Promise<DeleteBlogResult> {
   const blog = await prisma.blog.findFirst({
     where: {
       id,
-      authorId: session.user.id,
+      authorId: currentUser.id,
     },
     select: {
       id: true,
