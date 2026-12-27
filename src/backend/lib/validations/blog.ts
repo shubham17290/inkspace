@@ -42,6 +42,13 @@ export const blogInputSchema = z
       message: "Choose a valid category.",
     }),
     status: z.enum(["DRAFT", "PUBLISHED"]),
+    // Raw bounds only — semantic validation (dedupe by slug, per-tag
+    // length, non-symbol names) lives in lib/tags.normalizeTagList,
+    // applied by the write actions so errors map to the tags field.
+    // Optional on purpose: update callers that omit `tags` leave the
+    // article's tags untouched (backward compatibility); an explicit
+    // empty array clears them.
+    tags: z.array(z.string().trim().max(40)).max(10).optional(),
   })
   .superRefine((data, ctx) => {
     if (

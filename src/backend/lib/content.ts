@@ -21,17 +21,43 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
     "code",
     "pre",
     "hr",
+    "img",
   ],
   allowedAttributes: {
     a: ["href", "target", "rel"],
     code: ["class"],
+    img: ["src", "alt", "title", "width", "height", "align"],
   },
   allowedSchemes: ["http", "https", "mailto"],
   allowedSchemesByTag: {
     a: ["http", "https", "mailto"],
+    img: ["http", "https"],
   },
   disallowedTagsMode: "discard",
   transformTags: {
+    // Images (Phase 07.1): keep only http(s) sources with sane sizing.
+    // width/height must be plain pixel counts or percentages and align
+    // one of left/center/right — anything else is dropped, never echoed.
+    img: (_tagName, attribs) => {
+      const clean: Record<string, string> = {};
+      if (attribs.src) clean.src = attribs.src;
+      if (attribs.alt !== undefined) clean.alt = attribs.alt;
+      if (attribs.title !== undefined) clean.title = attribs.title;
+      for (const dim of ["width", "height"] as const) {
+        const value = attribs[dim];
+        if (value && /^\d{1,4}%?$/.test(value.trim())) {
+          clean[dim] = value.trim();
+        }
+      }
+      if (
+        attribs.align === "left" ||
+        attribs.align === "center" ||
+        attribs.align === "right"
+      ) {
+        clean.align = attribs.align;
+      }
+      return { tagName: "img", attribs: clean };
+    },
     a: (tagName, attribs) => ({
       tagName,
       attribs: {
