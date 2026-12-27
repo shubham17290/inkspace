@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
@@ -15,6 +16,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  Pilcrow,
   Image as ImageIcon,
   Quote,
   Redo2,
@@ -26,6 +28,7 @@ import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { cn } from "@/backend/lib/utils";
 import { isHttpUrl, isSameOriginPath } from "@/backend/lib/url";
 import { MAX_COVER_IMAGE_BYTES } from "@/backend/lib/constants";
+import { shortcutHint } from "@/backend/lib/editor-draft";
 
 type ImageAlign = "left" | "center" | "right";
 
@@ -102,6 +105,8 @@ type RichTextEditorProps = {
   value: string;
   onChange: (html: string) => void;
   error?: string;
+  /** Ctrl/Cmd+S inside the editor (Phase 08). Optional. */
+  onSaveShortcut?: () => void;
 };
 
 function countWords(text: string): number {
@@ -111,6 +116,8 @@ function countWords(text: string): number {
 
 type ToolbarButtonProps = {
   label: string;
+  /** Display hint, e.g. "Ctrl+B" — appended to the tooltip. */
+  hint?: string;
   active?: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -119,6 +126,7 @@ type ToolbarButtonProps = {
 
 function ToolbarButton({
   label,
+  hint,
   active,
   disabled,
   onClick,
@@ -127,8 +135,9 @@ function ToolbarButton({
   return (
     <button
       type="button"
-      title={label}
-      aria-label={label}
+      title={hint ? `${label} (${hint})` : label}
+      aria-label={hint ? `${label}, shortcut ${hint}` : label}
+      aria-keyshortcuts={hint}
       aria-pressed={active || undefined}
       disabled={disabled}
       onClick={onClick}
@@ -146,6 +155,7 @@ export function RichTextEditor({
   value,
   onChange,
   error,
+  onSaveShortcut,
 }: RichTextEditorProps) {
   const [wordCount, setWordCount] = useState(0);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -155,6 +165,22 @@ export function RichTextEditor({
   const [imageError, setImageError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const imageFileInputRef = useRef<HTMLInputElement>(null);
+  const saveShortcutRef = useRef<(() => void) | undefined>(onSaveShortcut);
+  const linkToggleRef = useRef<(() => void) | null>(null);
+  const failedImageFileRef = useRef<File | null>(null);
+  const [canRetryImage, setCanRetryImage] = useState(false);
+  const [selectedImageAlign, setSelectedImageAlign] =
+    useState<ImageAlign | null>(null);
+  const [useMacSymbol] = useState(
+    () =>
+      typeof navigator !== "undefined" &&
+      /mac|iphone|ipad/i.test(navigator.platform),
+  );
+  const hint = (id: string) => shortcutHint(id, useMacSymbol) ?? undefined;
+
+  useEffect(() => {
+    saveShortcutRef.current = onSaveShortcut;
+  }, [onSaveShortcut]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -178,6 +204,25 @@ export function RichTextEditor({
       AlignedImage.configure({
         resize: { enabled: true, minWidth: 120 },
       }),
+      // Phase 08 shortcuts TipTap does not bind by default. Mod+S must
+      // prevent the browser's Save Page dialog; Mod+K mirrors the Link
+      // toolbar button. Callbacks go through refs so re-renders never
+      // register duplicate handlers or capture stale state.
+      Extension.create({
+        name: "editorShortcuts",
+        addKeyboardShortcuts() {
+          return {
+            "Mod-s": () => {
+              saveShortcutRef.current?.();
+              return true;
+            },
+            "Mod-k": () => {
+              linkToggleRef.current?.();
+              return true;
+            },
+          };
+        },
+      }),
     ],
     content: value,
     editorProps: {
@@ -192,6 +237,16 @@ export function RichTextEditor({
       setWordCount(countWords(instance.getText()));
       onChange(instance.getHTML());
     },
+    onSelectionUpdate: ({ editor: instance }) => {
+      if (instance.isActive("image")) {
+        const align = instance.getAttributes("image").align;
+        setSelectedImageAlign(
+          align === "left" || align === "right" ? align : "center",
+        );
+      } else {
+        setSelectedImageAlign(null);
+      }
+    },
   });
 
   /**
@@ -200,6 +255,8 @@ export function RichTextEditor({
    * here with the same rules instead of letting a `javascript:` href into
    * the editor merely to be stripped silently on save.
    */
+  linkToggleRef.current = handleLinkToggle;
+
   function handleLinkToggle() {
     if (!editor) return;
     setLinkError(null);
@@ -260,11 +317,9 @@ export function RichTextEditor({
     insertImageAtCursor(src, "");
   }
 
-  async function handleImageFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  async function startImageUpload(file: File) {
     setImageError(null);
+    setCanRetryImage(false);
     if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
       setImageError("Use a JPG, PNG, WebP, or GIF image.");
       return;
@@ -276,18 +331,35 @@ export function RichTextEditor({
     setUploadProgress(0);
     try {
       const url = await uploadInlineImage(file, setUploadProgress);
+      failedImageFileRef.current = null;
       const alt = file.name
         .replace(/\.[^.]+$/, "")
         .replace(/[-_]+/g, " ")
         .trim();
       insertImageAtCursor(url, alt);
     } catch (error) {
+      // Keep the file so the writer can retry without re-picking it —
+      // transient network failures are the common case (Phase 08F).
+      failedImageFileRef.current = file;
+      setCanRetryImage(true);
       setImageError(
         error instanceof Error ? error.message : "The image could not be uploaded.",
       );
     } finally {
       setUploadProgress(null);
     }
+  }
+
+  async function handleImageFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    await startImageUpload(file);
+  }
+
+  function handleRetryImageUpload() {
+    const file = failedImageFileRef.current;
+    if (file) void startImageUpload(file);
   }
 
   return (
@@ -298,6 +370,7 @@ export function RichTextEditor({
             <>
               <ToolbarButton
                 label="Bold"
+                hint={hint("bold")}
                 active={editor.isActive("bold")}
                 onClick={() => editor.chain().focus().toggleBold().run()}
               >
@@ -305,6 +378,7 @@ export function RichTextEditor({
               </ToolbarButton>
               <ToolbarButton
                 label="Italic"
+                hint={hint("italic")}
                 active={editor.isActive("italic")}
                 onClick={() => editor.chain().focus().toggleItalic().run()}
               >
@@ -312,6 +386,7 @@ export function RichTextEditor({
               </ToolbarButton>
               <ToolbarButton
                 label="Underline"
+                hint={hint("underline")}
                 active={editor.isActive("underline")}
                 onClick={() => editor.chain().focus().toggleUnderline().run()}
               >
@@ -319,6 +394,7 @@ export function RichTextEditor({
               </ToolbarButton>
               <ToolbarButton
                 label="Strikethrough"
+                hint={hint("strike")}
                 active={editor.isActive("strike")}
                 onClick={() => editor.chain().focus().toggleStrike().run()}
               >
@@ -326,6 +402,7 @@ export function RichTextEditor({
               </ToolbarButton>
               <ToolbarButton
                 label="Link"
+                hint={hint("link")}
                 active={editor.isActive("link")}
                 onClick={handleLinkToggle}
               >
@@ -346,6 +423,7 @@ export function RichTextEditor({
 
               <ToolbarButton
                 label="Heading 2"
+                hint={hint("heading2")}
                 active={editor.isActive("heading", { level: 2 })}
                 onClick={() =>
                   editor.chain().focus().toggleHeading({ level: 2 }).run()
@@ -355,12 +433,29 @@ export function RichTextEditor({
               </ToolbarButton>
               <ToolbarButton
                 label="Heading 3"
+                hint={hint("heading3")}
                 active={editor.isActive("heading", { level: 3 })}
                 onClick={() =>
                   editor.chain().focus().toggleHeading({ level: 3 }).run()
                 }
               >
                 <Heading3 className="size-4" />
+              </ToolbarButton>
+
+              <ToolbarButton
+                label="Paragraph"
+                hint={hint("paragraph")}
+                active={
+                  editor.isActive("paragraph") ||
+                  (!editor.isActive("heading") &&
+                    !editor.isActive("bulletList") &&
+                    !editor.isActive("orderedList") &&
+                    !editor.isActive("blockquote") &&
+                    !editor.isActive("codeBlock"))
+                }
+                onClick={() => editor.chain().focus().setParagraph().run()}
+              >
+                <Pilcrow className="size-4" />
               </ToolbarButton>
 
               <span className="mx-1 h-5 w-px shrink-0 bg-line" />
@@ -414,6 +509,7 @@ export function RichTextEditor({
 
               <ToolbarButton
                 label="Undo"
+                hint={hint("undo")}
                 disabled={!editor.can().undo()}
                 onClick={() => editor.chain().focus().undo().run()}
               >
@@ -421,6 +517,7 @@ export function RichTextEditor({
               </ToolbarButton>
               <ToolbarButton
                 label="Redo"
+                hint={hint("redo")}
                 disabled={!editor.can().redo()}
                 onClick={() => editor.chain().focus().redo().run()}
               >
@@ -436,6 +533,46 @@ export function RichTextEditor({
             </div>
           )}
         </div>
+
+        {selectedImageAlign && editor ? (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-line bg-paper px-4 py-2 sm:px-7"
+            role="group"
+            aria-label="Selected image alignment"
+          >
+            <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+              Image alignment
+            </span>
+            <span className="inline-flex items-center gap-1">
+              {ALIGN_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selectedImageAlign === option.value}
+                  onClick={() => {
+                    editor
+                      .chain()
+                      .focus()
+                      .updateAttributes("image", { align: option.value })
+                      .run();
+                    setSelectedImageAlign(option.value);
+                  }}
+                  className={cn(
+                    "inline-flex h-7 items-center rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                    selectedImageAlign === option.value
+                      ? "bg-ink text-paper"
+                      : "text-muted hover:bg-secondary hover:text-ink",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </span>
+            <span className="text-[11px] text-muted">
+              Drag the corners to resize.
+            </span>
+          </div>
+        ) : null}
 
         {imagePanelOpen ? (
           <div className="border-b border-line bg-paper px-4 py-4 sm:px-7">
@@ -531,8 +668,17 @@ export function RichTextEditor({
             </div>
 
             {imageError ? (
-              <p className="mt-2 text-[12px] leading-snug text-destructive" role="alert">
-                {imageError}
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] leading-snug text-destructive" role="alert">
+                <span>{imageError}</span>
+                {canRetryImage && uploadProgress === null ? (
+                  <button
+                    type="button"
+                    onClick={handleRetryImageUpload}
+                    className="inline-flex h-7 items-center rounded-md border border-destructive/30 px-2.5 text-[12px] font-medium text-destructive transition-colors hover:bg-destructive/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  >
+                    Retry upload
+                  </button>
+                ) : null}
               </p>
             ) : null}
             <p className="mt-2 text-[12px] leading-snug text-muted">
@@ -548,7 +694,9 @@ export function RichTextEditor({
 
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-muted sm:px-7">
           <span>{wordCount} {wordCount === 1 ? "word" : "words"}</span>
-          <span>Rich text</span>
+          <span className="hidden sm:inline">
+            {hint("bold")} bold · {hint("link")} link · {hint("saveDraft")} save draft
+          </span>
         </div>
       </div>
 
