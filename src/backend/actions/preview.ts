@@ -44,6 +44,17 @@ export async function createPreviewLinkAction(
     return { success: false, message: "You need to sign in to create a preview link." };
   }
 
+  // A preview link is unlisted publishing: anyone with the URL can read
+  // the draft for 7 days. It must sit behind the same email-verification
+  // gate as publishing, or unverified accounts could sidestep Phase 06.
+  if (!currentUser.emailVerifiedAt) {
+    return {
+      success: false,
+      message:
+        "Please verify your email before sharing a preview link. Check your inbox for the verification link.",
+    };
+  }
+
   try {
     const blog = await findOwnedBlog(blogId, currentUser.id);
     if (!blog) {
@@ -91,11 +102,19 @@ export async function revokePreviewLinkAction(
     return { success: false, message: "You need to sign in to manage preview links." };
   }
 
-  const blog = await findOwnedBlog(blogId, currentUser.id);
-  if (!blog) {
-    return { success: false, message: "That article could not be found." };
-  }
+  try {
+    const blog = await findOwnedBlog(blogId, currentUser.id);
+    if (!blog) {
+      return { success: false, message: "That article could not be found." };
+    }
 
-  await revokePreviewLink({ blogId: blog.id, userId: currentUser.id });
-  return { success: true };
+    await revokePreviewLink({ blogId: blog.id, userId: currentUser.id });
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to revoke preview link", error);
+    return {
+      success: false,
+      message: "We could not revoke that preview link. Please try again.",
+    };
+  }
 }

@@ -63,6 +63,21 @@ function buildPublishedWhere(
           is: { name: { contains: trimmedQuery, mode: "insensitive" } },
         },
       },
+      // Advanced search covers tags too (Phase 07.10): a text query
+      // matching a tag name/slug finds the article even when the word
+      // never appears in the body.
+      {
+        blogTags: {
+          some: {
+            tag: {
+              OR: [
+                { name: { contains: trimmedQuery, mode: "insensitive" } },
+                { slug: { contains: trimmedQuery.toLowerCase() } },
+              ],
+            },
+          },
+        },
+      },
     ];
   }
 
@@ -70,7 +85,7 @@ function buildPublishedWhere(
     where.category = category;
   }
 
-  const tagSlug = filters?.tagSlug?.trim();
+  const tagSlug = filters?.tagSlug?.trim().toLowerCase();
   if (tagSlug) {
     where.blogTags = { some: { tag: { slug: tagSlug } } };
   }
@@ -157,7 +172,9 @@ export async function attachExcerpts<T extends { id: string }>(
 ): Promise<Array<T & { excerpt: string }>> {
   if (rows.length === 0) return [];
   const bodies = await prisma.blog.findMany({
-    where: { id: { in: rows.map((row) => row.id) } },
+    // Status-scoped: an article unpublished between the list query and
+    // this fetch must not leak its excerpt.
+    where: { id: { in: rows.map((row) => row.id) }, status: "PUBLISHED" },
     select: { id: true, content: true },
   });
   const excerptById = new Map<string, string>(
@@ -193,11 +210,16 @@ export async function searchPublishedBlogs({
   limit = 20,
   skip = 0,
 }: SearchPublishedOptions = {}): Promise<PublicBlogListItem[]> {
+  // Clamp in the library layer, not just at call sites: an unbounded
+  // take would haul full bodies for every row via attachExcerpts, and
+  // Prisma treats negative take as from-the-end.
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit) || 20));
+  const safeSkip = Math.max(0, Math.floor(skip) || 0);
   const rows = await prisma.blog.findMany({
     where: buildPublishedWhere(query, category, { tagSlug, authorUsername }),
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }, { slug: "asc" }],
-    skip,
-    take: limit,
+    skip: safeSkip,
+    take: safeLimit,
     select: publicBlogListSelect,
   });
   return attachExcerpts(rows);

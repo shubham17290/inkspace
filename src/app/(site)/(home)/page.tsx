@@ -256,7 +256,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     authorUsername ? `@${authorUsername}` : "",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(" · ") || "Latest stories";
 
   const hasContent = totalCount > 0;
   /* Hide the whole "latest" section on an empty, unfiltered site — the
@@ -450,6 +450,28 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 {item}
               </CategoryChip>
             ))}
+            {tagSlug ? (
+              <Link
+                href={buildHomeHref(query, category, 1, {
+                  author: authorUsername,
+                })}
+                aria-label={`Remove tag filter ${tagSlug}`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:border-accent"
+              >
+                #{tagSlug}
+                <X aria-hidden className="size-3" />
+              </Link>
+            ) : null}
+            {authorUsername ? (
+              <Link
+                href={buildHomeHref(query, category, 1, { tag: tagSlug })}
+                aria-label={`Remove author filter ${authorUsername}`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:border-accent"
+              >
+                @{authorUsername}
+                <X aria-hidden className="size-3" />
+              </Link>
+            ) : null}
             {isFiltering ? (
               <Link
                 href="/#latest"

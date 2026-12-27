@@ -41,5 +41,7 @@ export default async function NewBlogPage() {
     );
   }
 
-  return <BlogEditor cloudinaryConfigured={isCloudinaryConfigured()} />;
+  return (
+    <BlogEditor userId={user.id} cloudinaryConfigured={isCloudinaryConfigured()} />
+  );
 }
