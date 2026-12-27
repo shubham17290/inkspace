@@ -63,6 +63,10 @@ type TestPrisma = {
   };
   blog: {
     create(args: { data: Record<string, unknown> }): Promise<unknown>;
+    update(args: {
+      where: Record<string, unknown>;
+      data: Record<string, unknown>;
+    }): Promise<unknown>;
     deleteMany(): Promise<unknown>;
     findUnique(args: {
       where: Record<string, unknown>;
@@ -72,6 +76,48 @@ type TestPrisma = {
   };
   passwordResetToken: {
     create(args: { data: Record<string, unknown> }): Promise<unknown>;
+    deleteMany(): Promise<unknown>;
+  };
+  media: {
+    create(args: {
+      data: Record<string, unknown>;
+      select?: Record<string, boolean>;
+    }): Promise<Record<string, unknown>>;
+    findFirst(args: {
+      where: Record<string, unknown>;
+      select?: Record<string, boolean>;
+    }): Promise<Record<string, unknown> | null>;
+    findMany(args?: {
+      where?: Record<string, unknown>;
+      select?: Record<string, boolean>;
+      orderBy?: unknown;
+      skip?: number;
+      take?: number;
+    }): Promise<Array<Record<string, unknown>>>;
+    count(args?: { where?: Record<string, unknown> }): Promise<number>;
+    delete(args: { where: Record<string, unknown> }): Promise<unknown>;
+    deleteMany(): Promise<unknown>;
+  };
+  tag: {
+    create(args: { data: Record<string, unknown> }): Promise<Record<string, unknown>>;
+    findUnique(args: {
+      where: Record<string, unknown>;
+      select?: Record<string, boolean>;
+    }): Promise<Record<string, unknown> | null>;
+    findMany(args?: { select?: Record<string, boolean> }): Promise<Array<Record<string, unknown>>>;
+    count(): Promise<number>;
+    deleteMany(): Promise<unknown>;
+  };
+  blogTag: {
+    deleteMany(): Promise<unknown>;
+    findMany(args?: { where?: Record<string, unknown> }): Promise<Array<Record<string, unknown>>>;
+    count(args?: { where?: Record<string, unknown> }): Promise<number>;
+  };
+  blogPreviewToken: {
+    create(args: { data: Record<string, unknown> }): Promise<unknown>;
+    findUnique(args: { where: Record<string, unknown> }): Promise<Record<string, unknown> | null>;
+    findFirst(args: { where: Record<string, unknown> }): Promise<Record<string, unknown> | null>;
+    updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>;
     deleteMany(): Promise<unknown>;
   };
   emailVerificationToken: {
@@ -150,7 +196,56 @@ function installFrameworkFakes(): void {
     revalidatePath: () => {},
     revalidateTag: () => {},
   });
+
+  // Cloudinary (Phase 07): fake uploader with the callback streaming
+  // API the app uses, plus promise-based destroy. Records every call
+  // so tests can assert provider interaction without real credentials.
+  installFake("cloudinary", { v2: fakeCloudinary });
 }
+
+export const fakeCloudinaryState = {
+  uploads: [] as Array<{ folder: string; bytes: number }>,
+  destroyed: [] as string[],
+  reset(): void {
+    this.uploads = [];
+    this.destroyed = [];
+  },
+};
+
+let fakeUploadCounter = 0;
+
+const fakeCloudinary = {
+  config: () => {},
+  uploader: {
+    upload_stream(
+      options: { folder?: string },
+      callback: (error: Error | null, result?: Record<string, unknown>) => void,
+    ) {
+      return {
+        end(buffer: Buffer) {
+          fakeUploadCounter += 1;
+          const folder = options.folder ?? "inkspace/covers";
+          fakeCloudinaryState.uploads.push({
+            folder,
+            bytes: buffer.byteLength,
+          });
+          callback(null, {
+            secure_url: `https://res.cloudinary.test/${folder}/asset-${fakeUploadCounter}.jpg`,
+            public_id: `${folder}/asset-${fakeUploadCounter}`,
+            format: "jpg",
+            width: 800,
+            height: 600,
+            bytes: buffer.byteLength,
+          });
+        },
+      };
+    },
+    destroy(publicId: string) {
+      fakeCloudinaryState.destroyed.push(publicId);
+      return Promise.resolve({ result: "ok" });
+    },
+  },
+};
 
 installFrameworkFakes();
 
@@ -162,6 +257,10 @@ export type Harness = {
   getCurrentUser: typeof import("../../src/backend/lib/session").getCurrentUser;
   actions: {
     registerUser: typeof import("../../src/backend/actions/auth").registerUser;
+    deleteMediaAction: typeof import("../../src/backend/actions/media").deleteMediaAction;
+    createPreviewLinkAction: typeof import("../../src/backend/actions/preview").createPreviewLinkAction;
+    revokePreviewLinkAction: typeof import("../../src/backend/actions/preview").revokePreviewLinkAction;
+    updateProfileAction: typeof import("../../src/backend/actions/profile").updateProfileAction;
     requestPasswordReset: typeof import("../../src/backend/actions/auth-recovery").requestPasswordReset;
     resetPassword: typeof import("../../src/backend/actions/auth-recovery").resetPassword;
     verifyEmail: typeof import("../../src/backend/actions/auth-recovery").verifyEmail;
@@ -177,6 +276,7 @@ export type Harness = {
     email?: string;
     password?: string;
     name?: string;
+    username?: string;
     emailVerifiedAt?: Date | null;
   }): Promise<{ id: string; email: string; name: string }>;
   cleanup(): Promise<void>;
@@ -211,11 +311,15 @@ export async function initIntegration(): Promise<Harness | null> {
   const authActions = await import("../../src/backend/actions/auth");
   const recovery = await import("../../src/backend/actions/auth-recovery");
   const blogActions = await import("../../src/backend/actions/blog");
+  const mediaActions = await import("../../src/backend/actions/media");
+  const previewActions = await import("../../src/backend/actions/preview");
+  const profileActions = await import("../../src/backend/actions/profile");
 
   type CreateUserOverrides = {
     email?: string;
     password?: string;
     name?: string;
+    username?: string;
     emailVerifiedAt?: Date | null;
   };
 
@@ -230,6 +334,9 @@ export async function initIntegration(): Promise<Harness | null> {
       data: {
         name: overrides.name ?? "Test Writer",
         email,
+        ...(overrides.username !== undefined
+          ? { username: overrides.username }
+          : {}),
         passwordHash,
         ...(overrides.emailVerifiedAt !== undefined
           ? { emailVerifiedAt: overrides.emailVerifiedAt }
@@ -242,8 +349,13 @@ export async function initIntegration(): Promise<Harness | null> {
   async function cleanup(): Promise<void> {
     await prisma.passwordResetToken.deleteMany();
     await prisma.emailVerificationToken.deleteMany();
+    await prisma.blogPreviewToken.deleteMany();
+    await prisma.blogTag.deleteMany();
+    await prisma.tag.deleteMany();
+    await prisma.media.deleteMany();
     await prisma.blog.deleteMany();
     await prisma.user.deleteMany();
+    fakeCloudinaryState.reset();
     clearMemoryOutbox();
     fakeSession = null;
   }
@@ -256,6 +368,10 @@ export async function initIntegration(): Promise<Harness | null> {
     getCurrentUser: sessionMod.getCurrentUser,
     actions: {
       registerUser: authActions.registerUser,
+      deleteMediaAction: mediaActions.deleteMediaAction,
+      createPreviewLinkAction: previewActions.createPreviewLinkAction,
+      revokePreviewLinkAction: previewActions.revokePreviewLinkAction,
+      updateProfileAction: profileActions.updateProfileAction,
       requestPasswordReset: recovery.requestPasswordReset,
       resetPassword: recovery.resetPassword,
       verifyEmail: recovery.verifyEmail,
