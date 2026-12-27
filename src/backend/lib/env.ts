@@ -4,6 +4,8 @@
  * Never logs or returns secret values — only variable names and guidance.
  */
 
+import { logError } from "@/backend/lib/log";
+
 const MIN_SECRET_LENGTH = 32;
 
 /**
@@ -163,7 +165,7 @@ export function assertProductionEnv(): void {
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   });
   for (const issue of issues) {
-    console.error(`[env] ${issue}`);
+    logError("env", issue);
   }
   if (issues.length > 0) {
     throw new Error(

@@ -13,8 +13,8 @@ import { BlogCard, FeaturedArticle } from "@/frontend/components/blog-card";
 import { EmptyState } from "@/frontend/components/empty-state";
 import { Button } from "@/frontend/components/ui/button";
 import {
-  getPublishedBlogs,
-  getPublishedBlogsCount
+  getCachedPublishedBlogs,
+  getCachedPublishedBlogsCount,
 } from "@/backend/lib/blogs";
 import {
   BLOG_CATEGORIES,
@@ -219,7 +219,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? Math.min(parsedPage, 1000)
       : 1;
 
-  const totalCount = await getPublishedBlogsCount({
+  const totalCount = await getCachedPublishedBlogsCount({
     query,
     category,
     tagSlug,
@@ -238,7 +238,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? 0
       : PAGE_SIZE + 1 + (page - 2) * PAGE_SIZE;
   const fetchLimit = !isFiltering && page === 1 ? PAGE_SIZE + 1 : PAGE_SIZE;
-  const blogs = await getPublishedBlogs({
+  const blogs = await getCachedPublishedBlogs({
     query,
     category,
     tagSlug,

@@ -6,8 +6,8 @@ import { AuthorAvatar } from "@/frontend/components/author-avatar";
 import { BlogCover } from "@/frontend/components/blog-cover";
 import { Button } from "@/frontend/components/ui/button";
 import {
-  getAuthorPublishedPage,
-  getPublicAuthor,
+  getCachedAuthorPublishedPage,
+  getCachedPublicAuthor,
 } from "@/backend/lib/authors";
 import { SITE_NAME, getSiteUrl } from "@/backend/lib/constants";
 import { formatDate } from "@/backend/lib/format";
@@ -23,7 +23,7 @@ export async function generateMetadata({
   params,
 }: AuthorPageProps): Promise<Metadata> {
   const { username } = await params;
-  const author = await getPublicAuthor(username);
+  const author = await getCachedPublicAuthor(username);
 
   if (!author) {
     return {
@@ -69,7 +69,7 @@ export default async function AuthorPage({
   const requestedPage =
     typeof rawPage === "string" ? Number.parseInt(rawPage, 10) : undefined;
 
-  const data = await getAuthorPublishedPage(username, { page: requestedPage });
+  const data = await getCachedAuthorPublishedPage(username, { page: requestedPage });
   if (!data) {
     notFound();
   }
@@ -154,6 +154,7 @@ export default async function AuthorPage({
                           <BlogCover
                             src={blog.coverImage}
                             alt={blog.title}
+                            width={800}
                             className="aspect-[16/9] w-full transition-transform duration-300 group-hover:scale-[1.02]"
                           />
                         </div>

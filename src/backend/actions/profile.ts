@@ -6,6 +6,8 @@ import { getCurrentUser } from "@/backend/lib/session";
 import { prisma } from "@/backend/lib/prisma";
 import { isValidCoverImage } from "@/backend/lib/content";
 import { MAX_BIO_LENGTH } from "@/backend/lib/constants";
+import { revalidatePublishedContent } from "@/backend/lib/public-cache";
+import { logError } from "@/backend/lib/log";
 import { validateUsername } from "@/backend/lib/username";
 
 /**
@@ -115,6 +117,9 @@ export async function updateProfileAction(
     });
     revalidatePath("/dashboard/settings");
     revalidatePath("/");
+    // Phase 09: author name/image/username appear in cached public
+    // cards and archives — purge the shared tag.
+    revalidatePublishedContent();
     return { success: true, ...updated };
   } catch (error) {
     if (
@@ -127,7 +132,7 @@ export async function updateProfileAction(
         fieldErrors: { username: "That username is already taken." },
       };
     }
-    console.error("Failed to update profile", error);
+    logError("profile", "Failed to update profile", error);
     return {
       success: false,
       message: "We could not save your profile. Please try again.",

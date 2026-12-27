@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
+import { logError } from "@/backend/lib/log";
 import { getCurrentUser } from "@/backend/lib/session";
 import {
   issueEmailVerificationToken,
@@ -121,14 +122,14 @@ export async function requestPasswordReset(
       const sent = await sendPasswordResetEmail(user, rawToken);
       if (!sent.ok) {
         // Never log the address or token — user id + provider error only.
-        console.error("[auth-recovery] password reset email failed", {
+        logError("auth-recovery", "password reset email failed", {
           userId: user.id,
           error: sent.error,
         });
       }
     }
   } catch (error) {
-    console.error("[auth-recovery] password reset request failed", {
+    logError("auth-recovery", "password reset request failed", {
       error: error instanceof Error ? error.message : "unknown",
     });
   }
@@ -172,7 +173,7 @@ export async function resetPassword(
       newPasswordHash,
     );
   } catch (error) {
-    console.error("[auth-recovery] password reset failed", {
+    logError("auth-recovery", "password reset failed", {
       error: error instanceof Error ? error.message : "unknown",
     });
   }
@@ -213,7 +214,7 @@ export async function verifyEmail(
   try {
     userId = await markEmailVerifiedWithToken(parsed.data.token);
   } catch (error) {
-    console.error("[auth-recovery] email verification failed", {
+    logError("auth-recovery", "email verification failed", {
       error: error instanceof Error ? error.message : "unknown",
     });
   }
@@ -266,7 +267,7 @@ export async function resendVerificationEmail(): Promise<RecoveryActionResult> {
     if (!sent.ok) {
       // Let them retry immediately instead of burning the cooldown.
       await verifyResendLimiter.reset(key);
-      console.error("[auth-recovery] verification resend failed", {
+      logError("auth-recovery", "verification resend failed", {
         userId: user.id,
         error: sent.error,
       });
@@ -278,7 +279,7 @@ export async function resendVerificationEmail(): Promise<RecoveryActionResult> {
     }
   } catch (error) {
     await verifyResendLimiter.reset(key);
-    console.error("[auth-recovery] verification resend failed", {
+    logError("auth-recovery", "verification resend failed", {
       userId: user.id,
       error: error instanceof Error ? error.message : "unknown",
     });

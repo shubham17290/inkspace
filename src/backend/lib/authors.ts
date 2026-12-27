@@ -1,4 +1,9 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/backend/lib/prisma";
+import {
+  PUBLIC_BLOG_TAG,
+  PUBLIC_CACHE_REVALIDATE_SECONDS,
+} from "@/backend/lib/public-cache";
 import { getExcerpt, getReadingTimeMinutes } from "@/backend/lib/content";
 import {
   publicBlogListSelect,
@@ -168,4 +173,43 @@ export async function getAuthorSitemapEntries({
     });
   }
   return entries;
+}
+
+
+/* ── Phase 09: tagged cache reads for public author surfaces ──────────
+   Same results as the direct queries; purged by the shared
+   `published-blogs` tag on any blog/profile mutation. */
+
+const cachedPublicAuthor = unstable_cache(
+  (username: string) => getPublicAuthor(username),
+  ["public-author"],
+  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
+);
+
+const cachedAuthorPublishedPage = unstable_cache(
+  (username: string, options?: { page?: number; pageSize?: number }) =>
+    getAuthorPublishedPage(username, options),
+  ["author-published-page"],
+  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
+);
+
+export async function getCachedPublicAuthor(
+  username: string,
+): Promise<PublicAuthor | null> {
+  try {
+    return await cachedPublicAuthor(username);
+  } catch {
+    return getPublicAuthor(username);
+  }
+}
+
+export async function getCachedAuthorPublishedPage(
+  username: string,
+  options?: { page?: number; pageSize?: number },
+): Promise<AuthorPage | null> {
+  try {
+    return await cachedAuthorPublishedPage(username, options);
+  } catch {
+    return getAuthorPublishedPage(username, options);
+  }
 }

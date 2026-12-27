@@ -1,8 +1,13 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/backend/lib/prisma";
 import type { BlogCategory } from "@/backend/lib/constants";
 import { getExcerpt } from "@/backend/lib/content";
+import {
+  PUBLIC_BLOG_TAG,
+  PUBLIC_CACHE_REVALIDATE_SECONDS,
+} from "@/backend/lib/public-cache";
 
 export const publicBlogSelect = {
   id: true,
@@ -131,6 +136,52 @@ export async function getPublishedBlogsCount({
   return prisma.blog.count({
     where: buildPublishedWhere(query, category, { tagSlug, authorUsername }),
   });
+}
+
+/* ── Phase 09: tagged Data Cache reads for public listings ─────────────
+   Identical queries/results to the direct functions above; the cache
+   only skips re-running them while the `published-blogs` tag is fresh.
+   Every blog mutation purges the tag (see lib/public-cache.ts), so
+   listings never lag behind writes. The try/catch fallback keeps the
+   functions correct outside a Next server context (tests/scripts),
+   where unstable_cache has no store to read from. */
+
+const cachedPublishedBlogs = unstable_cache(
+  (args: PublishedBlogsOptions) => getPublishedBlogs(args),
+  ["published-blogs-page"],
+  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
+);
+
+const cachedPublishedBlogsCount = unstable_cache(
+  (args: Pick<
+    PublishedBlogsOptions,
+    "query" | "category" | "tagSlug" | "authorUsername"
+  >) => getPublishedBlogsCount(args),
+  ["published-blogs-count"],
+  { tags: [PUBLIC_BLOG_TAG], revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS },
+);
+
+export async function getCachedPublishedBlogs(
+  args: PublishedBlogsOptions = {},
+): Promise<PublicBlog[]> {
+  try {
+    return await cachedPublishedBlogs(args);
+  } catch {
+    return getPublishedBlogs(args);
+  }
+}
+
+export async function getCachedPublishedBlogsCount(
+  args: Pick<
+    PublishedBlogsOptions,
+    "query" | "category" | "tagSlug" | "authorUsername"
+  > = {},
+): Promise<number> {
+  try {
+    return await cachedPublishedBlogsCount(args);
+  } catch {
+    return getPublishedBlogsCount(args);
+  }
 }
 
 /**

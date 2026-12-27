@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
+import { logError } from "@/backend/lib/log";
 import {
   authRateLimiter,
   createLazyRateLimiter,
@@ -132,7 +133,7 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
         continue; // username collision race — regenerate and retry
       }
 
-      console.error("Failed to register user", error);
+      logError("auth", "Failed to register user", error);
       return {
         success: false,
         message: "We could not create your account. Please try again.",
@@ -140,7 +141,7 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
     }
   }
   if (!createdUser) {
-    console.error("Failed to register user: username generation exhausted");
+    logError("auth", "Failed to register user: username generation exhausted");
     return {
       success: false,
       message: "We could not create your account. Please try again.",
@@ -155,7 +156,7 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
       const rawToken = await issueEmailVerificationToken(createdUser.id);
       const sent = await sendVerificationEmail(createdUser, rawToken);
       if (!sent.ok) {
-        console.error("[auth] verification email failed", {
+        logError("auth", "verification email failed", {
           userId: createdUser.id,
           error: sent.error,
         });
@@ -163,7 +164,7 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
         await verifyResendLimiter.hit(createdUser.id);
       }
     } catch (error) {
-      console.error("[auth] verification email failed", {
+      logError("auth", "verification email failed", {
         userId: createdUser.id,
         error: error instanceof Error ? error.message : "unknown",
       });
