@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mock } from "node:test";
+import { createRequire, Module } from "node:module";
+import { join } from "node:path";
 import {
   clearMemoryOutbox,
   getMemoryOutbox,
@@ -13,13 +14,13 @@ import { getSharedRateLimiter } from "../../src/backend/lib/rate-limit";
  * Safety rules enforced here:
  * - Runs ONLY when `TEST_DATABASE_URL` is set and its database name
  *   contains "test" — it refuses to point at any other database.
- * - `mock.module` requires Node's `--experimental-test-module-mocks`
- *   flag (the `test:integration` script sets it); without it, every test
- *   using this harness is reported as skipped, never silently passed.
+ * - Framework modules are faked by seeding Node's require cache BEFORE
+ *   any application module is imported (tsx loads this graph as
+ *   CommonJS, where `mock.module` is unavailable — its registry throws).
  *
  * What it wires up:
- * - `next-auth` is mocked with a controllable fake session (the real
- *   Auth.js HTTP flow is covered by the live tests in CI).
+ * - `next-auth` is faked with a controllable session (the real Auth.js
+ *   HTTP flow is covered by the live tests in CI).
  * - `next/headers` is mocked with a controllable client IP.
  * - Email goes to the in-memory transport (`INKSPACE_EMAIL_TRANSPORT=memory`).
  * - Rate limiters use the in-memory tier (no Upstash env in tests).
@@ -28,13 +29,6 @@ import { getSharedRateLimiter } from "../../src/backend/lib/rate-limit";
  * application modules are imported dynamically in `initIntegration()`
  * AFTER mocks are registered and `DATABASE_URL` points at the test DB.
  */
-
-type MockModuleFn = (
-  specifier: string,
-  options?: Record<string, unknown>,
-) => void;
-
-const mockModule = (mock as unknown as { module?: MockModuleFn }).module;
 
 function dbNameFromUrl(url: string): string {
   try {
@@ -46,11 +40,7 @@ function dbNameFromUrl(url: string): string {
 
 export function integrationEnvReady(): boolean {
   const url = process.env.TEST_DATABASE_URL ?? "";
-  return (
-    url.length > 0 &&
-    dbNameFromUrl(url).toLowerCase().includes("test") &&
-    typeof mockModule === "function"
-  );
+  return url.length > 0 && dbNameFromUrl(url).toLowerCase().includes("test");
 }
 
 /* Minimal structural typings so test files typecheck with or without a
@@ -105,6 +95,65 @@ let fakeIp = "203.0.113.10";
 // (random draws could collide across tests sharing the per-IP buckets).
 let ipCounter = 0;
 
+/**
+ * Seed Node's require cache with fake framework modules. Runs at import
+ * time (test-file evaluation), before any application module loads, so
+ * the app's `require("next-auth")` etc. resolve to these fakes. This is
+ * the CommonJS equivalent of `mock.module`, which cannot be used here:
+ * tsx transpiles the test graph to CJS and Node's module mocking
+ * registry is only initialized for ESM loads.
+ */
+function installFrameworkFakes(): void {
+  const requireFromHere = createRequire(
+    join(process.cwd(), "tests/integration/harness.ts"),
+  );
+
+  function installFake(specifier: string, exportsValue: unknown): void {
+    let resolved: string;
+    try {
+      resolved = requireFromHere.resolve(specifier);
+    } catch {
+      return; // package layout changed; DB tests will fail loudly instead
+    }
+    const fakeModule = new Module(resolved);
+    fakeModule.exports = exportsValue;
+    fakeModule.loaded = true;
+    requireFromHere.cache[resolved] = fakeModule;
+  }
+
+  const fakeNextAuth = () => ({
+    handlers: {
+      GET: async () => new Response("mocked", { status: 200 }),
+      POST: async () => new Response("mocked", { status: 200 }),
+    },
+    auth: async () => fakeSession,
+    signIn: async () => {
+      throw new Error("signIn is not available in integration tests");
+    },
+    signOut: async () => {},
+  });
+  (fakeNextAuth as unknown as { default: unknown }).default = fakeNextAuth;
+  installFake("next-auth", fakeNextAuth);
+
+  const fakeCredentials = () => ({ id: "credentials" });
+  (fakeCredentials as unknown as { default: unknown }).default =
+    fakeCredentials;
+  installFake("next-auth/providers/credentials", fakeCredentials);
+
+  installFake("next/headers", {
+    headers: async () => new Headers({ "x-forwarded-for": fakeIp }),
+  });
+
+  // Server actions call revalidatePath(); outside a request context it
+  // would throw, so neutralize it (it has no observable DB effect).
+  installFake("next/cache", {
+    revalidatePath: () => {},
+    revalidateTag: () => {},
+  });
+}
+
+installFrameworkFakes();
+
 export type Harness = {
   prisma: TestPrisma;
   bcrypt: Bcrypt;
@@ -142,47 +191,13 @@ export type Harness = {
 };
 
 export async function initIntegration(): Promise<Harness | null> {
-  if (!integrationEnvReady() || !mockModule) return null;
+  if (!integrationEnvReady()) return null;
 
   const testDbUrl = process.env.TEST_DATABASE_URL ?? "";
   if (!dbNameFromUrl(testDbUrl).toLowerCase().includes("test")) return null;
 
   process.env.DATABASE_URL = testDbUrl;
   process.env.INKSPACE_EMAIL_TRANSPORT = "memory";
-
-  mockModule("next-auth", {
-    cache: false,
-    defaultExport: () => ({
-      handlers: {
-        GET: async () => new Response("mocked", { status: 200 }),
-        POST: async () => new Response("mocked", { status: 200 }),
-      },
-      auth: async () => fakeSession,
-      signIn: async () => {
-        throw new Error("signIn is not available in integration tests");
-      },
-      signOut: async () => {},
-    }),
-  });
-  mockModule("next-auth/providers/credentials", {
-    cache: false,
-    defaultExport: () => ({ id: "credentials" }),
-  });
-  // Server actions call revalidatePath(); outside a request context it
-  // would throw, so neutralize it (it has no observable DB effect).
-  mockModule("next/cache", {
-    cache: false,
-    exports: {
-      revalidatePath: () => {},
-      revalidateTag: () => {},
-    },
-  });
-  mockModule("next/headers", {
-    cache: false,
-    exports: {
-      headers: async () => new Headers({ "x-forwarded-for": fakeIp }),
-    },
-  });
 
   const bcrypt = (await import("bcryptjs")).default as unknown as Bcrypt;
   const prisma = (

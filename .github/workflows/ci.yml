@@ -75,7 +75,26 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Integration tests
-        run: npm run test:integration
+        run: |
+          set +e
+          npm run test:integration 2>&1 | tee integration-output.txt
+          status=${PIPESTATUS[0]}
+          # Surface TAP failures as workflow annotations (visible without
+          # downloading the raw job log).
+          python3 - <<'PYEOF'
+          lines = open("integration-output.txt").read().splitlines()
+          emitted = 0
+          for i, line in enumerate(lines):
+              if line.startswith("not ok"):
+                  for extra in lines[i:i + 16]:
+                      print("::error::" + extra.replace("%", "%25")[:300])
+                      emitted += 1
+                      if emitted >= 240:
+                          break
+              if emitted >= 240:
+                  break
+          PYEOF
+          exit $status
 
   # Real HTTP auth flow (CSRF, login, session, logout, route protection)
   # against a dev server backed by the isolated test database. Runs in
