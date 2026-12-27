@@ -8,6 +8,7 @@ import { CalendarDays, FileText, Globe2, PenLine, Plus } from "lucide-react";
 import { AuthorAvatar } from "@/frontend/components/author-avatar";
 import { BlogRow } from "@/frontend/components/dashboard/blog-row";
 import { EmptyState } from "@/frontend/components/empty-state";
+import { EmailVerificationBanner } from "@/frontend/components/email-verification-banner";
 import { Button } from "@/frontend/components/ui/button";
 import { getDashboardData } from "@/backend/lib/dashboard";
 import { formatDate, pluralize } from "@/backend/lib/format";
@@ -152,8 +153,13 @@ export default async function DashboardPage({
 
   const params = await searchParams;
   const activeTab: Tab = isTab(params.tab) ? params.tab : "published";
+  const requestedPage =
+    typeof params.page === "string"
+      ? Number.parseInt(params.page, 10)
+      : undefined;
 
-  const { profile, published, drafts } = await getDashboardData(user.id);
+  const { profile, blogs, publishedCount, draftsCount, page, totalPages } =
+    await getDashboardData(user.id, { tab: activeTab, page: requestedPage });
   if (!profile) {
     // User vanished from the DB mid-session. Clear the stale JWT cookie
     // before redirecting — plain redirect("/login") looped forever
@@ -162,11 +168,11 @@ export default async function DashboardPage({
     redirect("/login");
   }
 
-  const activeBlogs = activeTab === "drafts" ? drafts : published;
+  const activeBlogs = blogs;
   /* Trim + drop empty segments so a whitespace-only name doesn't yield "". */
   const firstName =
     user.name.trim().split(/\s+/).filter(Boolean)[0] ?? "writer";
-  const totalCount = published.length + drafts.length;
+  const totalCount = publishedCount + draftsCount;
 
   return (
     <>
@@ -202,9 +208,9 @@ export default async function DashboardPage({
             <StatCard
               icon={Globe2}
               label="Published"
-              value={published.length}
+              value={publishedCount}
             />
-            <StatCard icon={FileText} label="Drafts" value={drafts.length} />
+            <StatCard icon={FileText} label="Drafts" value={draftsCount} />
             <StatCard
               icon={CalendarDays}
               label="Writing since"
@@ -215,6 +221,12 @@ export default async function DashboardPage({
           </div>
         </div>
       </section>
+
+      {!profile.emailVerifiedAt ? (
+        <section aria-label="Email verification" className="shell pt-8">
+          <EmailVerificationBanner />
+        </section>
+      ) : null}
 
       {/* --------------------------- Content ------------------------ */}
       <div className="shell py-9 md:py-12">
@@ -227,12 +239,12 @@ export default async function DashboardPage({
               <TabLink
                 tab="published"
                 active={activeTab === "published"}
-                count={published.length}
+                count={publishedCount}
               />
               <TabLink
                 tab="drafts"
                 active={activeTab === "drafts"}
-                count={drafts.length}
+                count={draftsCount}
               />
             </nav>
 
@@ -257,15 +269,15 @@ export default async function DashboardPage({
                     ? "No drafts waiting."
                     : "No published stories yet."
                 }
-                description={emptyCopy(activeTab, totalCount, drafts.length)}
+                description={emptyCopy(activeTab, totalCount, draftsCount)}
                 action={
-                  activeTab === "published" && drafts.length > 0 ? (
+                  activeTab === "published" && draftsCount > 0 ? (
                     /* If drafts exist, guide the user to them — that's the
                        immediate next step, not "write yet another article". */
                     <Button asChild>
                       <Link href="/dashboard?tab=drafts">
                         <FileText className="size-4" aria-hidden="true" />
-                        View your {pluralize(drafts.length, "draft", "drafts")}
+                        View your {pluralize(draftsCount, "draft", "drafts")}
                       </Link>
                     </Button>
                   ) : (
@@ -282,6 +294,45 @@ export default async function DashboardPage({
                 className="mt-8"
               />
             )}
+
+            {totalPages > 1 ? (
+              <nav
+                aria-label="Pagination"
+                className="mt-8 flex items-center justify-between gap-3"
+              >
+                {page > 1 ? (
+                  <Button asChild variant="outline">
+                    <Link href={`/dashboard?tab=${activeTab}&page=${page - 1}`}>
+                      Previous
+                    </Link>
+                  </Button>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm text-muted opacity-50"
+                  >
+                    Previous
+                  </span>
+                )}
+                <span className="text-sm text-muted" role="status">
+                  Page {page} of {totalPages}
+                </span>
+                {page < totalPages ? (
+                  <Button asChild variant="outline">
+                    <Link href={`/dashboard?tab=${activeTab}&page=${page + 1}`}>
+                      Next
+                    </Link>
+                  </Button>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm text-muted opacity-50"
+                  >
+                    Next
+                  </span>
+                )}
+              </nav>
+            ) : null}
           </div>
 
           <aside aria-label="Profile and shortcuts" className="space-y-4">
@@ -314,7 +365,7 @@ export default async function DashboardPage({
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted">Live now</dt>
                   <dd className="font-medium text-ink tabular-nums">
-                    {published.length}
+                    {publishedCount}
                   </dd>
                 </div>
               </dl>

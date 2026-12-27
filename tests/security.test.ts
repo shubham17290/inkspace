@@ -108,6 +108,10 @@ test("getProductionEnvIssues passes with a valid production configuration", () =
         "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
       AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
       NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+      RESEND_API_KEY: "re_test_key",
+      EMAIL_FROM: "InkSpace <no-reply@blog.example.com>",
+      UPSTASH_REDIS_REST_URL: "https://example-12345.upstash.io",
+      UPSTASH_REDIS_REST_TOKEN: "test-token",
     },
   );
   assert.deepEqual(issues, []);
@@ -144,6 +148,10 @@ test("getProductionEnvIssues accepts NEXT_PUBLIC_SITE_URL without APP_URL", () =
         "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
       AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
       NEXT_PUBLIC_SITE_URL: "https://blog.example.com",
+      RESEND_API_KEY: "re_test_key",
+      EMAIL_FROM: "InkSpace <no-reply@blog.example.com>",
+      UPSTASH_REDIS_REST_URL: "https://example-12345.upstash.io",
+      UPSTASH_REDIS_REST_TOKEN: "test-token",
     },
   );
   assert.deepEqual(issues, []);
@@ -189,6 +197,42 @@ test("oversized-file guard helper rejects anything above the 5 MB cap", () => {
   assert.equal(canUploadCover({ size: 5 * 1024 * 1024, type: "image/png" }).ok, true);
 });
 
+test("getProductionEnvIssues requires Resend + Upstash in production (Phase 06)", () => {
+  const base = {
+    DATABASE_URL:
+      "postgresql://app:secret@db.example.com:5432/inkspace?sslmode=require&schema=public",
+    AUTH_SECRET: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+    NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+  };
+  const missing = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    { ...base },
+  );
+  assert.ok(missing.some((i) => i.includes("RESEND_API_KEY")));
+  assert.ok(missing.some((i) => i.includes("EMAIL_FROM")));
+  assert.ok(missing.some((i) => i.includes("UPSTASH_REDIS_REST_URL")));
+  assert.ok(missing.some((i) => i.includes("UPSTASH_REDIS_REST_TOKEN")));
+
+  const malformed = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    {
+      ...base,
+      RESEND_API_KEY: "re_test_key",
+      EMAIL_FROM: "not-an-email",
+      UPSTASH_REDIS_REST_URL: "http://insecure.example.com",
+      UPSTASH_REDIS_REST_TOKEN: "test-token",
+    },
+  );
+  assert.ok(malformed.some((i) => i.includes("EMAIL_FROM")));
+  assert.ok(malformed.some((i) => i.includes("UPSTASH_REDIS_REST_URL")));
+
+  // Outside production these are optional (dev fallbacks apply).
+  assert.deepEqual(
+    getProductionEnvIssues({ NODE_ENV: "development" } as NodeJS.ProcessEnv, { ...base }),
+    [],
+  );
+});
+
 test("getProductionEnvIssues checks SITE_URL before APP_URL (runtime precedence)", () => {
   // Regression: getSiteUrl() prefers NEXT_PUBLIC_SITE_URL, but the
   // validator checked NEXT_PUBLIC_APP_URL first — an http:// SITE_URL
@@ -198,6 +242,10 @@ test("getProductionEnvIssues checks SITE_URL before APP_URL (runtime precedence)
       "postgresql://app:secret@db.example.com:5432/inkspace?schema=public",
     AUTH_SECRET:
       "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+      RESEND_API_KEY: "re_test_key",
+      EMAIL_FROM: "InkSpace <no-reply@blog.example.com>",
+      UPSTASH_REDIS_REST_URL: "https://example-12345.upstash.io",
+      UPSTASH_REDIS_REST_TOKEN: "test-token",
   };
   const issues = getProductionEnvIssues(
     { NODE_ENV: "production" } as NodeJS.ProcessEnv,

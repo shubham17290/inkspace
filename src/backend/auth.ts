@@ -3,7 +3,11 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/backend/lib/prisma";
 import { resolveAuthRedirect } from "@/backend/lib/auth-redirect";
-import { authRateLimiter, getRateLimitKey } from "@/backend/lib/rate-limit";
+import {
+  authRateLimiter,
+  getRateLimitKey,
+  hashRateLimitKeyPart,
+} from "@/backend/lib/rate-limit";
 import { loginSchema } from "@/backend/lib/validations/auth";
 
 const DUMMY_PASSWORD_HASH =
@@ -37,8 +41,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // Failures stay generic so the response never reveals account
         // state. Successful logins reset the bucket instead of consuming
         // quota, so legitimate sign-ins can't lock the user out.
-        const limiterKey = `login:${parsed.data.email}:${getRateLimitKey(request, "login")}`;
-        if (!authRateLimiter.peek(limiterKey).allowed) {
+        const limiterKey = `login:${hashRateLimitKeyPart(parsed.data.email)}:${getRateLimitKey(request, "login")}`;
+        if (!(await authRateLimiter.peek(limiterKey)).allowed) {
           return null;
         }
 
@@ -49,11 +53,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             name: true,
             email: true,
             passwordHash: true,
+            tokensValidAfter: true,
           },
         });
 
         if (!user) {
-          authRateLimiter.hit(limiterKey);
+          await authRateLimiter.hit(limiterKey);
           await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
           return null;
         }
@@ -64,16 +69,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         );
 
         if (!passwordMatches) {
-          authRateLimiter.hit(limiterKey);
+          await authRateLimiter.hit(limiterKey);
           return null;
         }
 
-        authRateLimiter.reset(limiterKey);
+        await authRateLimiter.reset(limiterKey);
 
         return {
           id: user.id,
           name: user.name,
           email: user.email,
+          tokensValidAfter: user.tokensValidAfter?.getTime() ?? null,
         };
       },
     }),
@@ -91,6 +97,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     jwt({ token, user }) {
       if (user?.id) {
         token.id = user.id;
+        // Sign-in time (seconds). Preserved across refreshes (the payload
+        // round-trips through this callback); getCurrentUser() compares it
+        // against User.tokensValidAfter — set whenever the password
+        // changes — to invalidate sessions issued before the change.
+        token.issuedAt = Math.floor(Date.now() / 1000);
+        token.tokensValidAfter =
+          typeof user.tokensValidAfter === "number"
+            ? user.tokensValidAfter
+            : null;
       }
       return token;
     },
@@ -98,6 +113,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user) {
         session.user.id =
           typeof token.id === "string" ? token.id : (token.sub ?? "");
+        session.user.issuedAt =
+          typeof token.issuedAt === "number" ? token.issuedAt : undefined;
       }
       return session;
     },
