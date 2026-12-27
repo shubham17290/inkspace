@@ -444,6 +444,14 @@ export function BlogEditor({
           if (seq !== seqRef.current) return false; // superseded
 
           if (!result.success) {
+            // Partial save (article written, tag sync failed — PR #10):
+            // adopt the fresh concurrency token so the next save isn't
+            // rejected as a stale-editor conflict. The snapshot is NOT
+            // marked saved; the form stays dirty and re-saving retries
+            // the full payload.
+            if (result.updatedAt) {
+              tokenRef.current = result.updatedAt;
+            }
             const isConcurrency =
               /changed since/i.test(result.message) ||
               /modified elsewhere|newer version/i.test(result.message);

@@ -208,6 +208,20 @@ it("tag search returns published matches only, drafts excluded", async () => {
   });
   assert.equal(results.length, 1);
   assert.equal(results[0].slug, "tagged-published");
+
+  // Tag slug filter is case-insensitive at the library layer.
+  const upper = await blogsLib.searchPublishedBlogs({
+    tagSlug: "OnlyDraft",
+  });
+  assert.equal(upper.length, 1);
+
+  // Text search matches tags too (Phase 07.10): the word appears in
+  // neither body, only as a tag — and the draft stays excluded.
+  const byTagText = await blogsLib.searchPublishedBlogs({
+    query: "onlydraft",
+  });
+  assert.equal(byTagText.length, 1);
+  assert.equal(byTagText[0].slug, "tagged-published");
 });
 
 /* --------------------------------- media ------------------------------- */
@@ -304,6 +318,38 @@ it("media deletion is ownership-scoped and protects published references", async
   assert.equal(await h.prisma.media.count(), 0);
 });
 
+it("media deletion is blocked by another author's published reference", async () => {
+  enableFakeCloudinary();
+  const owner = await h.createUser({ emailVerifiedAt: new Date() });
+  const other = await h.createUser({ emailVerifiedAt: new Date() });
+  const secureUrl =
+    "https://res.cloudinary.test/inkspace/images/shared.jpg";
+  const media = await h.prisma.media.create({
+    data: {
+      userId: owner.id,
+      publicId: "inkspace/images/shared",
+      secureUrl,
+      format: "jpg",
+      bytes: 1234,
+      filename: "shared.jpg",
+    },
+  });
+
+  // Another author's published article hotlinks the image (transformed
+  // variant URL) — deleting would break their live article.
+  await createBlogDirect(other.id, {
+    content:
+      '<p><img src="https://res.cloudinary.test/w_800/inkspace/images/shared.jpg" /></p>',
+  });
+  const blocked = await mediaLib.deleteUserMedia({
+    mediaId: String(media.id),
+    userId: owner.id,
+  });
+  assert.equal(blocked.ok, false);
+  if (!blocked.ok) assert.equal(blocked.reason, "referenced_by_published");
+  assert.equal(fakeCloudinaryState.destroyed.length, 0);
+});
+
 /* ----------------------------- preview links --------------------------- */
 
 it("preview links issue, resolve, supersede on reissue, and revoke", async () => {
@@ -332,6 +378,18 @@ it("preview links issue, resolve, supersede on reissue, and revoke", async () =>
   const revoked = await h.actions.revokePreviewLinkAction(created.id);
   assert.equal(revoked.success, true);
   assert.equal(await previewLib.getPreviewBlog(raw2), null);
+});
+
+it("preview links require a verified email (publish-gate parity)", async () => {
+  const unverified = await h.createUser({});
+  h.setSession(unverified.id);
+  const created = await h.actions.createBlogAction(blogPayload());
+  assert.equal(created.success, true);
+  if (!created.success) return;
+
+  const denied = await h.actions.createPreviewLinkAction(created.id);
+  assert.equal(denied.success, false);
+  if (!denied.success) assert.match(denied.message, /verify your email/i);
 });
 
 it("preview links expire and enforce ownership + draft-only issuance", async () => {
