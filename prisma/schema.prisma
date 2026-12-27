@@ -16,15 +16,20 @@ model User {
   id               String    @id @default(cuid())
   name             String
   email            String    @unique
-  passwordHash     String
-  emailVerifiedAt  DateTime?
-  tokensValidAfter DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  username         String?   @unique
+  bio                String?
+  image              String?
+  passwordHash       String
+  emailVerifiedAt    DateTime?
+  tokensValidAfter   DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  blogs                 Blog[]
-  passwordResetTokens   PasswordResetToken[]
-  emailVerifyTokens     EmailVerificationToken[]
+  blogs              Blog[]
+  media              Media[]
+  previewTokens      BlogPreviewToken[]
+  passwordResetTokens PasswordResetToken[]
+  emailVerifyTokens   EmailVerificationToken[]
 }
 
 model Blog {
@@ -42,9 +47,13 @@ model Blog {
 
   author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
+  blogTags       BlogTag[]
+  previewTokens  BlogPreviewToken[]
+
   @@index([authorId])
   @@index([status, publishedAt])
   @@index([category])
+  @@index([authorId, status, publishedAt])
 }
 
 model PasswordResetToken {
@@ -72,5 +81,66 @@ model EmailVerificationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Cloudinary-backed image owned by a user. Binary data lives in
+/// Cloudinary; PostgreSQL stores only metadata + the stable URL.
+model Media {
+  id        String   @id @default(cuid())
+  userId    String
+  publicId  String
+  secureUrl String
+  format    String
+  width     Int?
+  height    Int?
+  bytes     Int
+  filename  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Normalized article tag. Slugs are globally unique; display names keep
+/// the author's original casing from first creation.
+model Tag {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  blogTags BlogTag[]
+}
+
+/// Explicit join between articles and tags (composite PK prevents
+/// duplicate associations at the database level).
+model BlogTag {
+  blogId String
+  tagId  String
+
+  blog Blog @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([blogId, tagId])
+  @@index([tagId])
+}
+
+/// Hashed, expiring, revocable draft-preview capability token.
+/// Only one active token per article: issuing a new one revokes the old.
+model BlogPreviewToken {
+  id        String    @id @default(cuid())
+  blogId    String
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  blog Blog @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([blogId])
   @@index([expiresAt])
 }

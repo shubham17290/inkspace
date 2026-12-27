@@ -9,8 +9,9 @@ import {
 import { readRequestBodyWithLimit } from "@/backend/lib/request-body";
 import {
   isCloudinaryConfigured,
-  uploadCoverImage,
+  uploadImageAsset,
 } from "@/backend/lib/cloudinary";
+import { recordMedia } from "@/backend/lib/media";
 import { jsonError, jsonOk } from "@/backend/lib/api-response";
 
 export const runtime = "nodejs";
@@ -153,10 +154,45 @@ export async function POST(request: Request) {
     );
   }
 
-  /* ── 9. Upload ──────────────────────────────────────────────────────── */
+  /* ── 9. Upload + record in the media library (Phase 07.1/07.2) ─────── */
+  /* `kind=inline` marks in-body editor images; anything else is a cover. */
+  const kind = formData.get("kind");
+  const folder = kind === "inline" ? "inkspace/images" : "inkspace/covers";
   try {
-    const url = await uploadCoverImage(buffer);
-    return jsonOk({ url });
+    const asset = await uploadImageAsset(buffer, folder);
+
+    // Metadata row for the owner's library. A recording failure must not
+    // fail the upload — the image is live at the returned URL either way.
+    let mediaId: string | null = null;
+    try {
+      const record = await recordMedia({
+        userId,
+        asset,
+        filename: file.name ? file.name.slice(0, 255) : null,
+      });
+      mediaId = record.id;
+    } catch (recordError) {
+      console.error("[upload] media record failed", {
+        userId,
+        error:
+          recordError instanceof Error
+            ? recordError.message
+            : String(recordError),
+      });
+    }
+
+    return jsonOk({
+      url: asset.secureUrl,
+      media: {
+        id: mediaId,
+        secureUrl: asset.secureUrl,
+        publicId: asset.publicId,
+        format: asset.format,
+        width: asset.width,
+        height: asset.height,
+        bytes: asset.bytes,
+      },
+    });
   } catch (error) {
     console.error("[upload] cloudinary failed", {
       userId,

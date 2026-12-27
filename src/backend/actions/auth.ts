@@ -12,6 +12,10 @@ import {
 } from "@/backend/lib/rate-limit";
 import { registerSchema } from "@/backend/lib/validations/auth";
 import { issueEmailVerificationToken } from "@/backend/lib/auth-token-store";
+import {
+  generateUniqueUsername,
+  usernameBaseFrom,
+} from "@/backend/lib/username";
 import { sendVerificationEmail } from "@/backend/lib/email";
 
 // Same shared bucket the resend action uses (getSharedRateLimiter caches
@@ -87,31 +91,56 @@ export async function registerUser(input: unknown): Promise<AuthActionResult> {
 
   const passwordHash = await bcrypt.hash(password, 12);
 
+  // Phase 07.3: every account gets a unique public username at signup.
+  // Generation probes for a free handle; the bounded retry loop covers
+  // the race where two registrations pick the same candidate (P2002 on
+  // either unique column — the email re-check disambiguates).
+  const usernameBase = usernameBaseFrom(name, email);
   let createdUser: { id: string; email: string; name: string } | null = null;
-  try {
-    createdUser = await prisma.user.create({
-      data: {
-        name,
-        email,
-        passwordHash,
-      },
-      select: { id: true, email: true, name: true },
-    });
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
+  for (let attempt = 0; attempt < 3 && !createdUser; attempt += 1) {
+    const username = await generateUniqueUsername(usernameBase);
+    try {
+      createdUser = await prisma.user.create({
+        data: {
+          name,
+          email,
+          username,
+          passwordHash,
+        },
+        select: { id: true, email: true, name: true },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const emailOwner = await prisma.user.findUnique({
+          where: { email },
+          select: { id: true },
+        });
+        if (emailOwner) {
+          return {
+            success: false,
+            message: "An account with this email already exists.",
+            fieldErrors: {
+              email: [
+                "An account with this email already exists. Try signing in.",
+              ],
+            },
+          };
+        }
+        continue; // username collision race — regenerate and retry
+      }
+
+      console.error("Failed to register user", error);
       return {
         success: false,
-        message: "An account with this email already exists.",
-        fieldErrors: {
-          email: ["An account with this email already exists. Try signing in."],
-        },
+        message: "We could not create your account. Please try again.",
       };
     }
-
-    console.error("Failed to register user", error);
+  }
+  if (!createdUser) {
+    console.error("Failed to register user: username generation exhausted");
     return {
       success: false,
       message: "We could not create your account. Please try again.",

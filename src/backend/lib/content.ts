@@ -21,17 +21,51 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
     "code",
     "pre",
     "hr",
+    "img",
   ],
   allowedAttributes: {
     a: ["href", "target", "rel"],
     code: ["class"],
+    img: ["src", "alt", "title", "width", "height", "align"],
   },
   allowedSchemes: ["http", "https", "mailto"],
   allowedSchemesByTag: {
     a: ["http", "https", "mailto"],
+    img: ["http", "https"],
   },
   disallowedTagsMode: "discard",
   transformTags: {
+    // Images (Phase 07.1): keep only https or same-origin sources with
+    // sane sizing. sanitize-html's scheme check alone lets
+    // protocol-relative (`//host/x.png`) and plain `http://` sources
+    // through — the former inherits https under CSP `img-src https:`
+    // (third-party tracking/hotlinking), the latter is mixed content
+    // the CSP would block anyway — so validate explicitly here.
+    // width/height must be plain pixel counts or percentages and align
+    // one of left/center/right — anything else is dropped, never echoed.
+    img: (_tagName, attribs) => {
+      const clean: Record<string, string> = {};
+      const src = attribs.src?.trim();
+      if (src && (isHttpsUrl(src) || isSameOriginPath(src))) {
+        clean.src = src;
+      }
+      if (attribs.alt !== undefined) clean.alt = attribs.alt;
+      if (attribs.title !== undefined) clean.title = attribs.title;
+      for (const dim of ["width", "height"] as const) {
+        const value = attribs[dim];
+        if (value && /^\d{1,4}%?$/.test(value.trim())) {
+          clean[dim] = value.trim();
+        }
+      }
+      if (
+        attribs.align === "left" ||
+        attribs.align === "center" ||
+        attribs.align === "right"
+      ) {
+        clean.align = attribs.align;
+      }
+      return { tagName: "img", attribs: clean };
+    },
     a: (tagName, attribs) => ({
       tagName,
       attribs: {

@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { BlogEditor } from "@/frontend/components/editor/blog-editor";
+import { PreviewLinkControls } from "@/frontend/components/editor/preview-link-controls";
+import { getActivePreviewLink } from "@/backend/lib/preview-links";
 import { isCloudinaryConfigured } from "@/backend/lib/cloudinary";
 import { prisma } from "@/backend/lib/prisma";
 import { getCurrentUser } from "@/backend/lib/session";
@@ -42,7 +44,11 @@ const getBlogForEdit = cache(async (id: string, userId: string) => {
       coverImage: true,
       category: true,
       status: true,
-      updatedAt: true
+      updatedAt: true,
+      blogTags: {
+        select: { tag: { select: { name: true } } },
+        orderBy: { tag: { name: "asc" } }
+      }
     }
   });
 });
@@ -128,15 +134,30 @@ export default async function EditBlogPage({ params }: EditBlogPageProps) {
     notFound();
   }
 
+  const activePreview =
+    blog.status === "DRAFT"
+      ? await getActivePreviewLink({ blogId: blog.id, userId: user.id })
+      : null;
+
   return (
-    /* `key={blog.id}` forces a fresh editor instance when navigating between
+    <>
+      <PreviewLinkControls
+        blogId={blog.id}
+        status={blog.status}
+        activeExpiresAt={activePreview?.expiresAt.toISOString() ?? null}
+      />
+      {/* `key={blog.id}` forces a fresh editor instance when navigating between
        articles on the client. Without it, React reconciles the same
        `<BlogEditor>` in place, and any internal state (cursor, undo history,
-       autosave timers) can leak across articles. */
-    <BlogEditor
-      key={blog.id}
-      initialBlog={blog}
-      cloudinaryConfigured={isCloudinaryConfigured()}
-    />
+       autosave timers) can leak across articles. */}
+      <BlogEditor
+        key={blog.id}
+        initialBlog={{
+          ...blog,
+          tags: blog.blogTags.map((link) => link.tag.name),
+        }}
+        cloudinaryConfigured={isCloudinaryConfigured()}
+      />
+    </>
   );
 }

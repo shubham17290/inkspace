@@ -12,6 +12,12 @@ import {
   sanitizeBlogContent,
 } from "@/backend/lib/content";
 import { formatDate } from "@/backend/lib/format";
+import { buildArticleJsonLd, serializeJsonLd } from "@/backend/lib/json-ld";
+import {
+  SITE_NAME,
+  getSiteUrl,
+  getTwitterHandle,
+} from "@/backend/lib/constants";
 
 type BlogPageProps = {
   params: Promise<{ slug: string }>;
@@ -35,28 +41,39 @@ export async function generateMetadata({
   const description =
     getExcerpt(blog.content, 160) || "A story published on InkSpace.";
   const publishedTime = (blog.publishedAt ?? blog.createdAt).toISOString();
+  const modifiedTime = blog.updatedAt.toISOString();
+  const siteUrl = getSiteUrl();
+  const twitterHandle = getTwitterHandle();
+  const socialImage = blog.coverImage ?? `${siteUrl}/opengraph-image`;
 
   return {
     title: blog.title,
     description,
-    authors: [{ name: blog.author.name }],
+    authors: [
+      blog.author.username
+        ? { name: blog.author.name, url: `/author/${blog.author.username}` }
+        : { name: blog.author.name },
+    ],
     alternates: { canonical: `/blog/${blog.slug}` },
     openGraph: {
       type: "article",
       title: blog.title,
       description,
       url: `/blog/${blog.slug}`,
+      siteName: SITE_NAME,
       publishedTime,
+      modifiedTime,
       authors: [blog.author.name],
-      images: blog.coverImage
-        ? [{ url: blog.coverImage, alt: blog.title }]
-        : undefined,
+      tags: blog.blogTags.map((link) => link.tag.name),
+      images: [{ url: socialImage, alt: blog.title }],
     },
     twitter: {
       card: "summary_large_image",
       title: blog.title,
       description,
-      images: blog.coverImage ? [blog.coverImage] : undefined,
+      images: [socialImage],
+      site: twitterHandle,
+      creator: twitterHandle,
     },
   };
 }
@@ -72,9 +89,37 @@ export default async function BlogPage({ params }: BlogPageProps) {
   const publishedOn = blog.publishedAt ?? blog.createdAt;
   const readingTime = getReadingTimeMinutes(blog.content);
   const safeContent = sanitizeBlogContent(blog.content);
+  const siteUrl = getSiteUrl();
+  const description =
+    getExcerpt(blog.content, 160) || "A story published on InkSpace.";
+  const jsonLd = serializeJsonLd(
+    buildArticleJsonLd({
+      headline: blog.title,
+      description,
+      url: `${siteUrl}/blog/${blog.slug}`,
+      imageUrl: blog.coverImage,
+      publishedAt: publishedOn,
+      modifiedAt: blog.updatedAt,
+      authorName: blog.author.name,
+      authorUrl: blog.author.username
+        ? `${siteUrl}/author/${blog.author.username}`
+        : null,
+      publisherName: SITE_NAME,
+      publisherUrl: siteUrl,
+      publisherLogoUrl: `${siteUrl}/opengraph-image`,
+      tags: blog.blogTags.map((link) => link.tag.name),
+    }),
+  );
+  const authorHref = blog.author.username
+    ? `/author/${blog.author.username}`
+    : null;
 
   return (
     <article className="pb-16 md:pb-24">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd }}
+      />
       <div className="shell pt-7">
         <Link
           href="/#latest"
@@ -104,7 +149,16 @@ export default async function BlogPage({ params }: BlogPageProps) {
             <div className="flex min-w-0 items-center gap-3">
               <AuthorAvatar name={blog.author.name} size="md" />
               <div className="min-w-0 text-[13px] leading-tight">
-                <p className="truncate font-medium text-ink">{blog.author.name}</p>
+                {authorHref ? (
+                  <Link
+                    href={authorHref}
+                    className="block truncate font-medium text-ink underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  >
+                    {blog.author.name}
+                  </Link>
+                ) : (
+                  <p className="truncate font-medium text-ink">{blog.author.name}</p>
+                )}
                 <p className="mt-1 text-muted">
                   Published {formatDate(publishedOn, "MMMM d, yyyy")}
                 </p>
@@ -136,14 +190,40 @@ export default async function BlogPage({ params }: BlogPageProps) {
           dangerouslySetInnerHTML={{ __html: safeContent }}
         />
 
+        {blog.blogTags.length > 0 ? (
+          <div className="mx-auto mt-12 flex max-w-[680px] flex-wrap gap-2">
+            {blog.blogTags.map(({ tag }) => (
+              <Link
+                key={tag.slug}
+                href={`/?tag=${encodeURIComponent(tag.slug)}#latest`}
+                className="rounded-full border border-line bg-paper px-3 py-1 text-[12px] font-medium text-muted transition-colors hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                {tag.name}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+
         <div className="mx-auto mt-12 max-w-[680px] border-t border-line pt-7 md:mt-14">
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-4">
             <div className="flex min-w-0 items-center gap-3">
               <AuthorAvatar name={blog.author.name} size="md" />
               <div className="min-w-0 text-[13px] leading-tight">
-                <p className="truncate font-medium text-ink">
-                  Written by {blog.author.name}
-                </p>
+                {authorHref ? (
+                  <p className="truncate font-medium text-ink">
+                    Written by{" "}
+                    <Link
+                      href={authorHref}
+                      className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                    >
+                      {blog.author.name}
+                    </Link>
+                  </p>
+                ) : (
+                  <p className="truncate font-medium text-ink">
+                    Written by {blog.author.name}
+                  </p>
+                )}
                 <p className="mt-1 text-muted">
                   {formatDate(publishedOn, "MMMM d, yyyy")} · {readingTime} min
                   read

@@ -11,6 +11,13 @@ import {
   blogInputSchema,
   type BlogInput,
 } from "@/backend/lib/validations/blog";
+import {
+  findOrCreateTags,
+  normalizeTagList,
+  syncBlogTags,
+  type NormalizedTag,
+  type TagListValidation,
+} from "@/backend/lib/tags";
 
 type BlogField =
   | "title"
@@ -18,7 +25,8 @@ type BlogField =
   | "content"
   | "coverImage"
   | "category"
-  | "status";
+  | "status"
+  | "tags";
 
 export type BlogActionResult =
   | {
@@ -71,6 +79,7 @@ function mapFieldErrors(
         "coverImage",
         "category",
         "status",
+        "tags",
       ].includes(field)
     ) {
       const key = field as BlogField;
@@ -156,12 +165,29 @@ const SLUG_RETRY_ATTEMPTS = 3;
 
 async function createBlogWithUniqueSlug(
   data: BlogWriteData & { authorId: string },
+  tags: NormalizedTag[] = [],
 ) {
   for (let attempt = 0; attempt < SLUG_RETRY_ATTEMPTS; attempt += 1) {
     const resolvedSlug = await resolveUniqueSlug(data.slug, data.title);
     try {
+      // Resolve tags by id first so the article INSERT + tag links are
+      // one atomic statement; a P2002 here means either the slug or a
+      // brand-new tag slug lost a race — both retry cleanly.
+      const tagRecords = tags.length ? await findOrCreateTags(tags) : [];
       return await prisma.blog.create({
-        data: { ...data, slug: resolvedSlug },
+        data: {
+          ...data,
+          slug: resolvedSlug,
+          ...(tagRecords.length
+            ? {
+                blogTags: {
+                  create: tagRecords.map((tag) => ({
+                    tag: { connect: { id: tag.id } },
+                  })),
+                },
+              }
+            : {}),
+        },
         select: { id: true, slug: true, status: true, updatedAt: true },
       });
     } catch (error) {
@@ -245,7 +271,16 @@ export async function createBlogAction(
     };
   }
 
-  const { title, slug, content, coverImage, category, status } = parsed.data;
+  const { title, slug, content, coverImage, category, status, tags } =
+    parsed.data;
+  const normalizedTags = normalizeTagList(tags);
+  if (!normalizedTags.ok) {
+    return {
+      success: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: { tags: [normalizedTags.message] },
+    };
+  }
   if (status === "PUBLISHED" && !currentUser.emailVerifiedAt) {
     return {
       success: false,
@@ -256,16 +291,19 @@ export async function createBlogAction(
   const publishedAt = status === "PUBLISHED" ? new Date() : null;
 
   try {
-    const blog = await createBlogWithUniqueSlug({
-      title,
-      slug,
-      content,
-      coverImage: coverImage || null,
-      category,
-      status,
-      publishedAt,
-      authorId: currentUser.id,
-    });
+    const blog = await createBlogWithUniqueSlug(
+      {
+        title,
+        slug,
+        content,
+        coverImage: coverImage || null,
+        category,
+        status,
+        publishedAt,
+        authorId: currentUser.id,
+      },
+      normalizedTags.tags,
+    );
 
     revalidateBlogViews(blog.slug);
 
@@ -346,7 +384,17 @@ export async function updateBlogAction(
     };
   }
 
-  const { title, slug, content, coverImage, category, status } = parsed.data;
+  const { title, slug, content, coverImage, category, status, tags } =
+    parsed.data;
+  const shouldSyncTags = tags !== undefined;
+  const normalizedTags: TagListValidation = normalizeTagList(tags);
+  if (!normalizedTags.ok) {
+    return {
+      success: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: { tags: [normalizedTags.message] },
+    };
+  }
   if (status === "PUBLISHED" && !currentUser.emailVerifiedAt) {
     return {
       success: false,
@@ -384,6 +432,24 @@ export async function updateBlogAction(
       },
       expectedUpdatedAt,
     );
+
+    // Tags sync after the guarded write: the optimistic-concurrency
+    // updateMany can't nest relation writes, so associations are
+    // replaced in their own retrying transaction. If that fails the
+    // article itself is already saved — say so honestly instead of
+    // claiming nothing happened; re-saving is idempotent.
+    try {
+      if (shouldSyncTags) {
+        await syncBlogTags(blog.id, normalizedTags.tags);
+      }
+    } catch (error) {
+      console.error("Failed to sync blog tags", error);
+      return {
+        success: false,
+        message:
+          "The article was saved, but its tags could not be updated. Please save again.",
+      };
+    }
 
     revalidateBlogViews(blog.slug, existing.slug);
 

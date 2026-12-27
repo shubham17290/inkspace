@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/backend/lib/prisma";
 import type { BlogCategory } from "@/backend/lib/constants";
+import { getExcerpt } from "@/backend/lib/content";
 
 export const publicBlogSelect = {
   id: true,
@@ -12,11 +13,18 @@ export const publicBlogSelect = {
   category: true,
   publishedAt: true,
   createdAt: true,
+  updatedAt: true,
   author: {
     select: {
       id: true,
       name: true,
+      username: true,
+      image: true,
     },
+  },
+  blogTags: {
+    select: { tag: { select: { name: true, slug: true } } },
+    orderBy: { tag: { name: "asc" } },
   },
 } satisfies Prisma.BlogSelect;
 
@@ -27,6 +35,10 @@ export type PublicBlog = Prisma.BlogGetPayload<{
 type PublishedBlogsOptions = {
   query?: string;
   category?: BlogCategory | "";
+  /** Only articles carrying this tag slug (Phase 07.10/07.11). */
+  tagSlug?: string;
+  /** Only articles by the author with this username (Phase 07.10). */
+  authorUsername?: string;
   limit?: number;
   skip?: number;
 };
@@ -35,6 +47,7 @@ type PublishedBlogsOptions = {
 function buildPublishedWhere(
   query: string | undefined,
   category: BlogCategory | "" | undefined,
+  filters?: { tagSlug?: string; authorUsername?: string },
 ): Prisma.BlogWhereInput {
   const where: Prisma.BlogWhereInput = {
     status: "PUBLISHED",
@@ -57,17 +70,29 @@ function buildPublishedWhere(
     where.category = category;
   }
 
+  const tagSlug = filters?.tagSlug?.trim();
+  if (tagSlug) {
+    where.blogTags = { some: { tag: { slug: tagSlug } } };
+  }
+
+  const authorUsername = filters?.authorUsername?.trim().toLowerCase();
+  if (authorUsername) {
+    where.author = { is: { username: authorUsername } };
+  }
+
   return where;
 }
 
 export async function getPublishedBlogs({
   query,
   category,
+  tagSlug,
+  authorUsername,
   limit = 31,
   skip = 0,
 }: PublishedBlogsOptions = {}): Promise<PublicBlog[]> {
   return prisma.blog.findMany({
-    where: buildPublishedWhere(query, category),
+    where: buildPublishedWhere(query, category, { tagSlug, authorUsername }),
     // `slug` is a unique final tiebreaker: posts sharing publishedAt and
     // createdAt (bulk imports, same-second publishes) otherwise page in
     // arbitrary order and can repeat or vanish between pages.
@@ -82,10 +107,100 @@ export async function getPublishedBlogs({
 export async function getPublishedBlogsCount({
   query,
   category,
-}: Pick<PublishedBlogsOptions, "query" | "category"> = {}): Promise<number> {
+  tagSlug,
+  authorUsername,
+}: Pick<
+  PublishedBlogsOptions,
+  "query" | "category" | "tagSlug" | "authorUsername"
+> = {}): Promise<number> {
   return prisma.blog.count({
-    where: buildPublishedWhere(query, category),
+    where: buildPublishedWhere(query, category, { tagSlug, authorUsername }),
   });
+}
+
+/**
+ * Metadata-only projection for list surfaces (search results, author
+ * archives). Deliberately excludes `content`: excerpts are attached
+ * afterwards for just the visible page (see attachExcerpts), so a
+ * 200 KB body is never hauled for rows that pagination discards.
+ */
+export const publicBlogListSelect = {
+  id: true,
+  title: true,
+  slug: true,
+  coverImage: true,
+  category: true,
+  publishedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  author: {
+    select: { id: true, name: true, username: true, image: true },
+  },
+  blogTags: {
+    select: { tag: { select: { name: true, slug: true } } },
+    orderBy: { tag: { name: "asc" } },
+  },
+} satisfies Prisma.BlogSelect;
+
+export type PublicBlogListItem = Prisma.BlogGetPayload<{
+  select: typeof publicBlogListSelect;
+}> & { excerpt: string };
+
+/**
+ * Attach plain-text excerpts to a page of list rows by fetching bodies
+ * for exactly those ids (bounded by the page size), then discarding
+ * them. Keeps listing queries metadata-only while cards still get
+ * excerpts (Phase 07.4/07.10).
+ */
+export async function attachExcerpts<T extends { id: string }>(
+  rows: T[],
+): Promise<Array<T & { excerpt: string }>> {
+  if (rows.length === 0) return [];
+  const bodies = await prisma.blog.findMany({
+    where: { id: { in: rows.map((row) => row.id) } },
+    select: { id: true, content: true },
+  });
+  const excerptById = new Map<string, string>(
+    bodies.map((body) => [body.id, getExcerpt(body.content, 180)]),
+  );
+  return rows.map((row) => ({
+    ...row,
+    excerpt: excerptById.get(row.id) ?? "",
+  }));
+}
+
+type SearchPublishedOptions = Omit<
+  PublishedBlogsOptions,
+  "limit" | "skip"
+> & {
+  limit?: number;
+  skip?: number;
+};
+
+/**
+ * Advanced public search (Phase 07.10): text match across title,
+ * content, and author name (existing behavior), plus optional
+ * category / tag / author filters. Published-only is enforced by the
+ * shared where builder; the text query is a Prisma parameterized
+ * `contains` (no raw SQL), and bodies are fetched only for the
+ * returned page to build excerpts.
+ */
+export async function searchPublishedBlogs({
+  query,
+  category,
+  tagSlug,
+  authorUsername,
+  limit = 20,
+  skip = 0,
+}: SearchPublishedOptions = {}): Promise<PublicBlogListItem[]> {
+  const rows = await prisma.blog.findMany({
+    where: buildPublishedWhere(query, category, { tagSlug, authorUsername }),
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }, { slug: "asc" }],
+    skip,
+    take: limit,
+    select: publicBlogListSelect,
+  });
+  return attachExcerpts(rows);
 }
 
 export type PublishedBlogSummary = {

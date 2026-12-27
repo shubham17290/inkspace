@@ -28,6 +28,20 @@ stories from a private writer's desk.
 - **Publishing model:** drafts are private — a draft's public URL returns 404,
   even for its author. Publishing sets `publishedAt`; unpublishing returns the
   story to drafts. Only the author can edit or delete a story.
+- **Rich media:** insert images inside article content from the editor
+  (upload with progress or paste a URL), with resize handles and
+  left/center/right alignment; every upload lands in a personal media
+  library with preview, search, copy-URL reuse, and ownership-safe
+  deletion.
+- **Discovery:** normalized article tags (create/reuse/filter), public
+  author profiles at `/author/[username]` with paginated archives, and
+  advanced search across titles, content, categories, tags, and authors.
+- **Sharing & SEO:** RSS 2.0 feed at `/feed.xml`, complete Open Graph
+  and Twitter/X metadata (with a generated default social card), and
+  Article JSON-LD structured data on story pages.
+- **Private previews:** expiring, revocable, hash-stored preview links
+  let authors share drafts for review without an account (`/preview/…`,
+  noindex + no-store).
 - **Safety:** every write is validated server-side with Zod, content is
   sanitized with `sanitize-html` before storage and again before rendering,
   and covers must be `https://` URLs or same-origin paths
@@ -150,6 +164,8 @@ Fill in `.env` (never commit real secrets):
 | `UPSTASH_REDIS_REST_TOKEN` | Yes (prod) | Upstash Redis REST token |
 | `HEALTH_CHECK_TOKEN` | No | Bearer token required for `GET /api/health?deep=1` in production |
 | `TEST_DATABASE_URL` | No | Isolated `*test*` database used only by `npm run test:integration`; never point it at production |
+| `TWITTER_HANDLE` | No | Sets `twitter:site`/`twitter:creator` metadata (with or without `@`); omitted when unset |
+| `FEED_ITEM_LIMIT` | No | Items in `/feed.xml`; default 20, clamped to 1–50 |
 
 ### 3. Create the database schema
 
@@ -240,6 +256,30 @@ npm start
   stable `updatedAt` ordering; only list metadata is queried, never
   article bodies.
 
+- **Media library (Phase 07):** uploads are recorded as `Media` rows
+  (owner, Cloudinary publicId/URL, format, dimensions, bytes) — binaries
+  stay in Cloudinary. Deletion is ownership-scoped and refuses while a
+  *published* article references the URL, so live stories never break;
+  provider failures keep the row for retry.
+- **Tags (Phase 07):** normalized `Tag` + `BlogTag` join; slugs are
+  globally unique and find-or-created on save (race-safe), capped at
+  5 per article. Public tag filtering only ever joins to published
+  articles.
+- **Author profiles (Phase 07):** every account gets a unique username
+  at signup (generated from the name; collisions get numeric suffixes;
+  route words like `admin`/`feed` are reserved). `/author/[username]`
+  shows only public fields (name, bio, image) and published stories;
+  emails, hashes, and drafts are never selected.
+- **Draft previews (Phase 07):** preview tokens reuse the auth-token
+  hygiene (32-byte random, SHA-256 at rest) with a 7-day TTL and one
+  active link per draft — issuing revokes the previous link, viewing
+  never consumes it, and revoked/expired links 404. Preview responses
+  are `noindex` + `no-store` and excluded from sitemap/RSS.
+- **Feeds & metadata (Phase 07):** `/feed.xml` (RSS 2.0, escaped XML,
+  `dc:creator` for authors — no email exposure), per-article OG/Twitter
+  metadata with a generated default card, and BlogPosting JSON-LD with
+  script-breakout-safe serialization.
+
 ## Testing
 
 ```bash
@@ -255,7 +295,7 @@ npm run build       # production build
 
 **Automated checks**
 
-- `npm test` — 104 tests collected: **101 passing, 0 failing, 3 skipped** (the
+- `npm test` — 141 tests collected: **138 passing, 0 failing, 3 skipped** (the
   skips are the opt-in live-auth tests, gated behind `INKSPACE_LIVE_TEST=1`).
   Coverage: slug normalization/uniqueness, auth & blog validation, HTML
   sanitization, safe callback URLs, rate limiting and client-IP extraction,
@@ -265,7 +305,7 @@ npm run build       # production build
   formatting, and URL validation.
 - `npm run lint` — clean (0 errors; the single `no-img-element` warning for
   remote cover images is documented in `blog-cover.tsx`).
-- `npm run test:integration` — 44 DB-backed tests (server actions, API
+- `npm run test:integration` — 57 DB-backed tests (server actions, API
   routes, account recovery, dashboard pagination) run in CI against an
   isolated PostgreSQL service (`inkspace_test`, migrations applied via
   `prisma migrate deploy`). Locally they skip unless `TEST_DATABASE_URL`
@@ -330,6 +370,14 @@ npm run build       # production build
 - **Email verification is enforced for publishing.** Registration signs
   you in immediately and drafts always work, but the email must be
   verified before the first publish (resend is cooldown-limited).
+- **Preview links show expiry, not the link, after reload.** The raw
+  link is displayed only when generated (only its hash is stored);
+  regenerate to copy a fresh one (the old link is revoked).
+- **Image alignment is chosen at insert time.** Resize handles work
+  anytime in the editor; re-insert to change alignment.
+- **Search is contains-based (no trigram index).** Title/content/author
+  text search uses parameterized Prisma `contains` — fine at editorial
+  scale; a future `pg_trgm` index is the upgrade path if corpora grow.
 - **Dev/prod styling parity:** the production build is the tested target;
   `npm run dev` works identically but with slower first compiles.
 - **Homepage is not paginated:** the homepage lists up to 31 published

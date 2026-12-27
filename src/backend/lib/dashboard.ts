@@ -56,6 +56,7 @@ export async function getDashboardData(
         id: true,
         name: true,
         email: true,
+        username: true,
         emailVerifiedAt: true,
         createdAt: true,
       },
