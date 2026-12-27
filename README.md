@@ -290,6 +290,24 @@ npm start
   Mod+Z/Shift+Z) with in-UI hints, a paragraph control, selected-image
   alignment controls, image-upload retry, a two-step publish confirmation, and
   save-before-publish flushing are included. No schema or env changes.
+- **Performance & production operations (Phase 09):** public reads (homepage
+  listings, author archives, RSS items, sitemap entries) sit behind Next's
+  Data Cache under one `published-blogs` tag with a 1h backstop TTL; every
+  blog mutation (create/update/publish/unpublish/delete, profile edits,
+  partial tag-sync saves) purges the tag, so public surfaces never lag
+  behind writes. Drafts/dashboard/sessions/previews are never cached, and
+  the article page deliberately stays uncached (`force-dynamic`, single
+  indexed slug lookup). Cloudinary covers are delivered width-capped with
+  `q_auto,f_auto` at render time (stored URLs untouched, so media guards
+  still match exactly). `optimizePackageImports` trims lucide/date-fns
+  bundles and the toast runtime loads lazily. Server failures log as
+  single-line JSON via `lib/log.ts` with credential/content keys redacted
+  and stacks suppressed in production; `/api/health?deep=1` readiness
+  remains token-gated. Index audit concluded existing composites
+  (`[status, publishedAt]`, `[authorId, status, publishedAt]`) already
+  match the hot query patterns — no schema change. Local production
+  builds need the Prisma binary mirror reachable; where it is not, CI's
+  `check` job (lint + typecheck + unit + build) is authoritative.
 
 ## Testing
 
@@ -306,7 +324,7 @@ npm run build       # production build
 
 **Automated checks**
 
-- `npm test` — 153 tests collected: **150 passing, 0 failing, 3 skipped** (the
+- `npm test` — 158 tests collected: **155 passing, 0 failing, 3 skipped** (the
   skips are the opt-in live-auth tests, gated behind `INKSPACE_LIVE_TEST=1`).
   Coverage: slug normalization/uniqueness, auth & blog validation, HTML
   sanitization, safe callback URLs, rate limiting and client-IP extraction,
@@ -316,7 +334,7 @@ npm run build       # production build
   formatting, and URL validation.
 - `npm run lint` — clean (0 errors; the single `no-img-element` warning for
   remote cover images is documented in `blog-cover.tsx`).
-- `npm run test:integration` — 60 DB-backed tests (server actions, API
+- `npm run test:integration` — 65 DB-backed tests (server actions, API
   routes, account recovery, dashboard pagination) run in CI against an
   isolated PostgreSQL service (`inkspace_test`, migrations applied via
   `prisma migrate deploy`). Locally they skip unless `TEST_DATABASE_URL`

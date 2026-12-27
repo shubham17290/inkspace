@@ -178,6 +178,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
               src={blog.coverImage}
               alt={blog.title}
               priority
+              width={1600}
               className="aspect-[16/9] w-full"
             />
           </div>

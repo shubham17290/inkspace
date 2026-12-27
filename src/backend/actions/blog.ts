@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/backend/lib/session";
 import { prisma } from "@/backend/lib/prisma";
 import { sanitizeBlogContent } from "@/backend/lib/content";
+import { revalidatePublishedContent } from "@/backend/lib/public-cache";
+import { logError } from "@/backend/lib/log";
 import { generateSlug, slugCandidate } from "@/backend/lib/slug";
 import { MAX_SLUG_LENGTH } from "@/backend/lib/constants";
 import {
@@ -136,6 +138,9 @@ async function resolveUniqueSlug(
 }
 
 function revalidateBlogViews(slug: string, previousSlug?: string | null) {
+  // Phase 09: purge tagged public reads (listings/archives/RSS/sitemap)
+  // alongside route revalidation — published content changed.
+  revalidatePublishedContent();
   revalidatePath("/");
   revalidatePath("/dashboard");
   revalidatePath(`/blog/${slug}`);
@@ -335,7 +340,7 @@ export async function createBlogAction(
       };
     }
 
-    console.error("Failed to create blog", error);
+    logError("blog", "Failed to create blog", error);
     return {
       success: false,
       message: "We could not save this article. Please try again.",
@@ -450,7 +455,8 @@ export async function updateBlogAction(
         await syncBlogTags(blog.id, normalizedTags.tags);
       }
     } catch (error) {
-      console.error("Failed to sync blog tags", error);
+      logError("blog", "Failed to sync blog tags", error);
+      revalidateBlogViews(blog.slug, existing.slug);
       return {
         success: false,
         message:
@@ -490,7 +496,7 @@ export async function updateBlogAction(
       };
     }
 
-    console.error("Failed to update blog", error);
+    logError("blog", "Failed to update blog", error);
     return {
       success: false,
       message: "We could not save this article. Please try again.",
@@ -537,7 +543,7 @@ export async function deleteBlogAction(id: unknown): Promise<DeleteBlogResult> {
       where: { id: blog.id },
     });
   } catch (error) {
-    console.error("Failed to delete blog", error);
+    logError("blog", "Failed to delete blog", error);
     return {
       success: false,
       message: "We could not delete this article. Please try again.",

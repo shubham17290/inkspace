@@ -1,8 +1,13 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/backend/lib/prisma";
 import type { BlogCategory } from "@/backend/lib/constants";
 import { getExcerpt } from "@/backend/lib/content";
+import {
+  PUBLIC_BLOG_TAG,
+  PUBLIC_CACHE_REVALIDATE_SECONDS,
+} from "@/backend/lib/public-cache";
 
 export const publicBlogSelect = {
   id: true,
@@ -131,6 +136,81 @@ export async function getPublishedBlogsCount({
   return prisma.blog.count({
     where: buildPublishedWhere(query, category, { tagSlug, authorUsername }),
   });
+}
+
+/* ── Phase 09: tagged Data Cache reads for public listings ─────────────
+   Identical queries/results to the direct functions above; the cache
+   only skips re-running them while the `published-blogs` tag is fresh.
+   Every blog mutation purges the tag (see lib/public-cache.ts), so
+   listings never lag behind writes. The try/catch fallback keeps the
+   functions correct outside a Next server context (tests/scripts),
+   where unstable_cache has no store to read from. */
+
+// unstable_cache is constructed lazily (and typeof-guarded): module
+// graphs that stub `next/cache` (integration harness) or run outside a
+// Next server must import this lib without crashing — the wrappers then
+// degrade to the direct queries, which is the correct behavior there.
+type PublishedBlogsCountArgs = Pick<
+  PublishedBlogsOptions,
+  "query" | "category" | "tagSlug" | "authorUsername"
+>;
+
+let cachedPublishedBlogsFn:
+  | ((args: PublishedBlogsOptions) => Promise<PublicBlog[]>)
+  | null
+  | undefined;
+let cachedPublishedBlogsCountFn:
+  | ((args: PublishedBlogsCountArgs) => Promise<number>)
+  | null
+  | undefined;
+
+export async function getCachedPublishedBlogs(
+  args: PublishedBlogsOptions = {},
+): Promise<PublicBlog[]> {
+  try {
+    if (cachedPublishedBlogsFn === undefined) {
+      cachedPublishedBlogsFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (a: PublishedBlogsOptions) => getPublishedBlogs(a),
+              ["published-blogs-page"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedPublishedBlogsFn) return await cachedPublishedBlogsFn(args);
+  } catch {
+    /* fall through to the direct query */
+  }
+  return getPublishedBlogs(args);
+}
+
+export async function getCachedPublishedBlogsCount(
+  args: PublishedBlogsCountArgs = {},
+): Promise<number> {
+  try {
+    if (cachedPublishedBlogsCountFn === undefined) {
+      cachedPublishedBlogsCountFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (a: PublishedBlogsCountArgs) => getPublishedBlogsCount(a),
+              ["published-blogs-count"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedPublishedBlogsCountFn)
+      return await cachedPublishedBlogsCountFn(args);
+  } catch {
+    /* fall through to the direct query */
+  }
+  return getPublishedBlogsCount(args);
 }
 
 /**

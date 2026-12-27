@@ -1,7 +1,13 @@
 import type { MetadataRoute } from "next";
 import { getPublishedBlogSummaries } from "@/backend/lib/blogs";
 import { getAuthorSitemapEntries } from "@/backend/lib/authors";
+import { unstable_cache } from "next/cache";
 import { getSiteUrl } from "@/backend/lib/constants";
+import {
+  PUBLIC_BLOG_TAG,
+  PUBLIC_CACHE_REVALIDATE_SECONDS,
+} from "@/backend/lib/public-cache";
+import { logError } from "@/backend/lib/log";
 
 /* Querying the database means this route must never be statically cached. */
 export const dynamic = "force-dynamic";
@@ -15,7 +21,7 @@ export const dynamic = "force-dynamic";
  * slug/date projection — previously this silently truncated at the first
  * 1000 posts and loaded every full article body to do it.
  */
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = getSiteUrl();
 
   const entries: MetadataRoute.Sitemap = [
@@ -51,7 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       skip += batch.length;
     }
   } catch (error) {
-    console.error("Failed to build sitemap from published stories", error);
+    logError("sitemap", "Failed to build sitemap from published stories", error);
   }
 
   // Author profiles with at least one published story (Phase 07.3).
@@ -75,8 +81,38 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       skip += batch.length;
     }
   } catch (error) {
-    console.error("Failed to build sitemap author entries", error);
+    logError("sitemap", "Failed to build sitemap author entries", error);
   }
 
   return entries;
+}
+
+
+/* Phase 09: the sitemap body is rebuilding 1000-row batches on every
+   crawl. Cache the computed entries under the shared published-content
+   tag — any blog mutation purges it, so crawlers never lag behind
+   publishes/unpublishes. Route stays force-dynamic; only the data
+   read is cached. Falls back to a direct build outside Next's cache
+   context (tests/scripts). */
+let cachedSitemapEntriesFn:
+  | (() => Promise<MetadataRoute.Sitemap>)
+  | null
+  | undefined;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  try {
+    if (cachedSitemapEntriesFn === undefined) {
+      cachedSitemapEntriesFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(buildSitemapEntries, ["sitemap-entries"], {
+              tags: [PUBLIC_BLOG_TAG],
+              revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+            })
+          : null;
+    }
+    if (cachedSitemapEntriesFn) return await cachedSitemapEntriesFn();
+  } catch {
+    /* fall through to a direct build */
+  }
+  return buildSitemapEntries();
 }

@@ -1,5 +1,6 @@
 import { getSiteUrl } from "@/backend/lib/constants";
-import { buildRssFeed, getFeedItems, resolveFeedLimit } from "@/backend/lib/rss";
+import { buildRssFeed, getCachedFeedItems, resolveFeedLimit } from "@/backend/lib/rss";
+import { logError } from "@/backend/lib/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,10 +16,10 @@ export async function GET() {
 
   let xml: string;
   try {
-    const items = await getFeedItems(limit);
+    const items = await getCachedFeedItems(limit);
     xml = buildRssFeed({ siteUrl: getSiteUrl(), items });
   } catch (error) {
-    console.error("[feed] failed to build RSS feed", {
+    logError("feed", "failed to build RSS feed", {
       error: error instanceof Error ? error.message : "unknown",
     });
     return new Response("Feed temporarily unavailable.", {

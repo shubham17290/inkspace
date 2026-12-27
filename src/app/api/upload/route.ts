@@ -12,6 +12,7 @@ import {
   uploadImageAsset,
 } from "@/backend/lib/cloudinary";
 import { recordMedia } from "@/backend/lib/media";
+import { logError } from "@/backend/lib/log";
 import { jsonError, jsonOk } from "@/backend/lib/api-response";
 
 export const runtime = "nodejs";
@@ -172,7 +173,7 @@ export async function POST(request: Request) {
       });
       mediaId = record.id;
     } catch (recordError) {
-      console.error("[upload] media record failed", {
+      logError("upload", "media record failed", {
         userId,
         error:
           recordError instanceof Error
@@ -194,7 +195,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    console.error("[upload] cloudinary failed", {
+    logError("upload", "cloudinary failed", {
       userId,
       ip,
       size: file.size,

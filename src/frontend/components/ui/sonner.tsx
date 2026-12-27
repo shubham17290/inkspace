@@ -1,8 +1,17 @@
 "use client";
 
-import { Toaster as Sonner } from "sonner";
+import dynamic from "next/dynamic";
+import type { ToasterProps as SonnerProps } from "sonner";
 
-type ToasterProps = React.ComponentProps<typeof Sonner>;
+// Phase 09: the toast runtime only matters after first interaction —
+// load it client-side after mount instead of shipping it in the
+// initial bundle of every page.
+const Sonner = dynamic(
+  () => import("sonner").then((mod) => mod.Toaster),
+  { ssr: false },
+);
+
+type ToasterProps = SonnerProps;
 
 function Toaster({ ...props }: ToasterProps) {
   return (

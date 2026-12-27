@@ -4,7 +4,12 @@ import {
   SITE_DESCRIPTION,
   SITE_NAME,
 } from "@/backend/lib/constants";
+import { unstable_cache } from "next/cache";
 import { getExcerpt } from "@/backend/lib/content";
+import {
+  PUBLIC_BLOG_TAG,
+  PUBLIC_CACHE_REVALIDATE_SECONDS,
+} from "@/backend/lib/public-cache";
 
 /**
  * RSS 2.0 feed (Phase 07.5): pure XML builder + the published-only
@@ -134,4 +139,34 @@ export async function getFeedItems(limit: number): Promise<RssItem[]> {
     category: row.category,
     tags: row.blogTags.map((link) => link.tag.name),
   }));
+}
+
+
+/* ── Phase 09: tagged cache read for feed items ───────────────────────
+   The feed route already sends HTTP cache headers; this additionally
+   avoids rebuilding items at the origin on edge-cache misses. */
+
+// Lazily constructed + typeof-guarded (see blogs.ts).
+let cachedFeedItemsFn: ((limit: number) => Promise<RssItem[]>) | null | undefined;
+
+export async function getCachedFeedItems(limit: number): Promise<RssItem[]> {
+  try {
+    if (cachedFeedItemsFn === undefined) {
+      cachedFeedItemsFn =
+        typeof unstable_cache === "function"
+          ? unstable_cache(
+              (n: number) => getFeedItems(n),
+              ["rss-feed-items"],
+              {
+                tags: [PUBLIC_BLOG_TAG],
+                revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS,
+              },
+            )
+          : null;
+    }
+    if (cachedFeedItemsFn) return await cachedFeedItemsFn(limit);
+  } catch {
+    /* fall through to the direct query */
+  }
+  return getFeedItems(limit);
 }
