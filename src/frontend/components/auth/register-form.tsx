@@ -88,12 +88,12 @@ export function RegisterForm({ callbackUrl }: RegisterFormProps) {
       });
 
       if (!signInResult || signInResult.error) {
-        toast.success("Your account is ready. Please sign in.");
+        toast.success("Your account is ready — check your inbox to verify your email.");
         router.push(loginHref);
         return;
       }
 
-      toast.success("Welcome to InkSpace.");
+      toast.success("Welcome to InkSpace — verification link sent to your email.");
       window.location.assign(signInResult.url ?? callbackUrl);
     } catch {
       setFormError("We could not create your account. Please try again.");

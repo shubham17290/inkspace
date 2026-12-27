@@ -6,6 +6,7 @@ export type CurrentUser = {
   id: string;
   name: string;
   email: string;
+  emailVerifiedAt: Date | null;
 };
 
 /**
@@ -32,17 +33,41 @@ export const getCurrentUser = cache(
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { id: true, name: true, email: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        emailVerifiedAt: true,
+        tokensValidAfter: true,
+      },
     });
 
     if (!user) {
       return null;
     }
 
+    // Session invalidation (Phase 06): a password change stamps
+    // tokensValidAfter on the user. Any JWT issued at or before that
+    // instant is dead — including legacy tokens without issuedAt (one
+    // forced re-login; new tokens always carry issuedAt). Because every
+    // protected surface resolves users through here (layouts, blog
+    // actions, upload API), revocation is enforced everywhere, not just
+    // on pages that remember to check.
+    if (user.tokensValidAfter) {
+      const issuedAt = session.user.issuedAt;
+      const stillValid =
+        typeof issuedAt === "number" &&
+        issuedAt * 1000 > user.tokensValidAfter.getTime();
+      if (!stillValid) {
+        return null;
+      }
+    }
+
     return {
       id: user.id,
       name: user.name.trim() || "Writer",
       email: user.email,
+      emailVerifiedAt: user.emailVerifiedAt,
     };
   },
 );

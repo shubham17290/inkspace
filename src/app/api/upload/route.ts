@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/backend/auth";
+import { getCurrentUser } from "@/backend/lib/session";
 import { canUploadCover } from "@/backend/lib/content";
 import { verifyImageSignature } from "@/backend/lib/image-signature";
-import { getRateLimitKey, createRateLimiter } from "@/backend/lib/rate-limit";
+import {
+  getRateLimitKey,
+  createLazyRateLimiter,
+} from "@/backend/lib/rate-limit";
+import { readRequestBodyWithLimit } from "@/backend/lib/request-body";
 import {
   isCloudinaryConfigured,
-  uploadCoverImage
+  uploadCoverImage,
 } from "@/backend/lib/cloudinary";
 import { jsonError, jsonOk } from "@/backend/lib/api-response";
 
@@ -17,7 +21,7 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
-  "image/gif"
+  "image/gif",
 ]);
 
 /**
@@ -25,66 +29,89 @@ const ALLOWED_IMAGE_TYPES = new Set([
  * `canUploadCover` enforces for `file.size`, to leave room for the multipart
  * envelope (boundary + headers + any extra fields). This is a DoS guard, not
  * the UX size limit; the UX limit lives in `canUploadCover`.
+ *
+ * Enforced while streaming (Phase 06.6): the body is read chunk-by-chunk
+ * with a running byte counter that aborts past this cap, so memory stays
+ * bounded (cap + one chunk) regardless of `Content-Length` — missing or
+ * lying headers included. A present-and-oversized `Content-Length` is
+ * additionally rejected up front as a cheap fast path.
  */
 const MAX_REQUEST_BYTES = 15 * 1024 * 1024; // 15 MB
 
 // Per-user cap: generous enough for a power user.
-const userRateLimiter = createRateLimiter({ max: 60, windowMs: 15 * 60_000 });
+const userRateLimiter = createLazyRateLimiter("upload-user", {
+  max: 60,
+  windowMs: 15 * 60_000,
+});
 // Per-IP cap: defense against one person spinning up multiple accounts.
-const ipRateLimiter = createRateLimiter({ max: 30, windowMs: 15 * 60_000 });
+const ipRateLimiter = createLazyRateLimiter("upload-ip", {
+  max: 30,
+  windowMs: 15 * 60_000,
+});
 
 function tooMany(retryAfterMs: number) {
   return NextResponse.json(
     {
       success: false,
-      error: "Too many uploads in a short time. Please try again later."
+      error: "Too many uploads in a short time. Please try again later.",
     },
     {
       status: 429,
       headers: {
-        "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000)))
-      }
-    }
+        "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+      },
+    },
   );
 }
 
 export async function POST(request: Request) {
-  /* ── 1. Authentication ──────────────────────────────────────────────── */
-  const session = await auth();
-  const userId = session?.user?.id;
+  /* ── 1. Authentication (DB-verified session; respects password-change
+        invalidation from Phase 06) ───────────────────────────────────── */
+  const currentUser = await getCurrentUser();
+  const userId = currentUser?.id;
   if (!userId) {
     return jsonError("You need to sign in to upload an image.", 401);
   }
 
-  /* ── 2. Cheap body-size pre-check (header only, no parsing) ─────────── */
-  /* `Content-Length` is required: without it (chunked bodies) we cannot
-     bound the payload before `formData()` buffers it all in memory, so
-     reject outright instead of parsing an unbounded body. Browsers
-     sending FormData always set Content-Length. */
+  /* ── 2. Cheap header fast-path: reject only when Content-Length is
+        present AND already over the cap. Absence is safe now — the
+        streaming reader below enforces the bound while reading. ──────── */
   const contentLengthHeader = request.headers.get("content-length");
-  if (contentLengthHeader === null) {
-    return jsonError("The upload could not be read. Please try again.", 400);
-  }
-  const contentLength = Number(contentLengthHeader);
-  if (!Number.isFinite(contentLength) || contentLength <= 0) {
-    return jsonError("The upload could not be read. Please try again.", 400);
-  }
-  if (contentLength > MAX_REQUEST_BYTES) {
-    return jsonError("The image exceeds the maximum size.", 413);
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader);
+    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+      return jsonError("The image exceeds the maximum size.", 413);
+    }
   }
 
-  /* ── 3. Rate limit — MUST run before `formData()` so oversized or
-        rapid-fire bodies can't exhaust memory before being throttled. ──── */
+  /* ── 3. Rate limit — MUST run before the body is read so rapid-fire
+        requests are throttled before any significant memory is spent. ─── */
   const ip = getRateLimitKey(request, "upload");
-  const userHit = userRateLimiter.hit(userId);
+  const userHit = await userRateLimiter.hit(userId);
   if (!userHit.allowed) return tooMany(userHit.retryAfterMs);
-  const ipHit = ipRateLimiter.hit(ip);
+  const ipHit = await ipRateLimiter.hit(ip);
   if (!ipHit.allowed) return tooMany(ipHit.retryAfterMs);
 
-  /* ── 4. Parse body ──────────────────────────────────────────────────── */
+  /* ── 4. Stream-read the body with the byte cap enforced *during* the
+        read. Oversized payloads abort mid-stream; memory is bounded by
+        MAX_REQUEST_BYTES + one chunk no matter what the client sends. ─── */
+  const read = await readRequestBodyWithLimit(
+    request.body,
+    MAX_REQUEST_BYTES,
+  );
+  if (!read.ok) {
+    return read.reason === "too_large"
+      ? jsonError("The image exceeds the maximum size.", 413)
+      : jsonError("The upload could not be read. Please try again.", 400);
+  }
+
+  /* ── 5. Parse the (bounded) buffer as multipart ─────────────────────── */
   let formData: FormData;
   try {
-    formData = await request.formData();
+    const contentType = request.headers.get("content-type") ?? "";
+    formData = await new Response(new Uint8Array(read.body), {
+      headers: { "content-type": contentType },
+    }).formData();
   } catch {
     return jsonError("The upload could not be read.", 400);
   }
@@ -100,13 +127,13 @@ export async function POST(request: Request) {
     return jsonError("Use a JPG, PNG, WebP, or GIF image.", 400);
   }
 
-  /* ── 5. Shared validation (size, etc.) ──────────────────────────────── */
+  /* ── 6. Shared validation (size, etc.) ──────────────────────────────── */
   const validation = canUploadCover({ size: file.size, type: file.type });
   if (!validation.ok) {
     return jsonError(validation.message ?? "Invalid image.", 400);
   }
 
-  /* ── 6. Magic-byte verification ─────────────────────────────────────── */
+  /* ── 7. Magic-byte verification ─────────────────────────────────────── */
   /* `file.type` is client-supplied and can lie. Verify the actual bytes.   */
   const buffer = Buffer.from(await file.arrayBuffer());
   const signature = verifyImageSignature(buffer, file.type);
@@ -114,7 +141,7 @@ export async function POST(request: Request) {
     return jsonError(signature.message, 400);
   }
 
-  /* ── 7. Cloudinary gate ─────────────────────────────────────────────── */
+  /* ── 8. Cloudinary gate ─────────────────────────────────────────────── */
   /* Deliberately kept here (after validation, before upload) so invalid
      files are rejected identically whether or not Cloudinary is configured.
      An attacker probing config state still has to pass the validation
@@ -122,11 +149,11 @@ export async function POST(request: Request) {
   if (!isCloudinaryConfigured()) {
     return jsonError(
       "Image uploads are not configured. Add your Cloudinary credentials or paste an image URL instead.",
-      503
+      503,
     );
   }
 
-  /* ── 8. Upload ──────────────────────────────────────────────────────── */
+  /* ── 9. Upload ──────────────────────────────────────────────────────── */
   try {
     const url = await uploadCoverImage(buffer);
     return jsonOk({ url });
@@ -136,7 +163,7 @@ export async function POST(request: Request) {
       ip,
       size: file.size,
       type: file.type,
-      error: error instanceof Error ? error.message : String(error)
+      error: error instanceof Error ? error.message : String(error),
     });
     return jsonError("The image could not be uploaded. Please try again.", 500);
   }
@@ -150,7 +177,7 @@ export async function POST(request: Request) {
 function methodNotAllowed() {
   return NextResponse.json(
     { success: false, error: "Method not allowed." },
-    { status: 405, headers: { Allow: "POST" } }
+    { status: 405, headers: { Allow: "POST" } },
   );
 }
 
@@ -159,5 +186,5 @@ export {
   methodNotAllowed as HEAD,
   methodNotAllowed as PUT,
   methodNotAllowed as PATCH,
-  methodNotAllowed as DELETE
+  methodNotAllowed as DELETE,
 };

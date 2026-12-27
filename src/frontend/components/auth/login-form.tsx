@@ -156,6 +156,15 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
           ) : null}
         </div>
 
+        <div className="flex justify-end">
+          <Link
+            href="/forgot-password"
+            className="text-sm text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
+          >
+            Forgot your password?
+          </Link>
+        </div>
+
         {formError ? (
           <div
             role="alert"

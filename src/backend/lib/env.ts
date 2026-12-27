@@ -111,6 +111,34 @@ export function getProductionEnvIssues(
     issues.push(`Cloudinary is partially configured. Missing: ${missing.join(", ")} (set all three or remove all three).`);
   }
 
+  // Phase 06: Resend (account-recovery email) and Upstash (shared rate
+  // limiting) are required in production. Both are security features —
+  // boot fails fast instead of silently degrading to no-email/no-limits.
+  if (!(loaded.RESEND_API_KEY ?? "").trim()) {
+    issues.push("RESEND_API_KEY is required in production (password reset / email verification delivery).");
+  }
+
+  const emailFrom = (loaded.EMAIL_FROM ?? "").trim();
+  if (!emailFrom) {
+    issues.push('EMAIL_FROM is required in production (sender for account emails, e.g. "InkSpace <no-reply@yourdomain.com>").');
+  } else if (!emailFrom.includes("@")) {
+    issues.push('EMAIL_FROM should be an email address (optionally "Name <address@example.com>").');
+  }
+
+  const upstashUrl = (loaded.UPSTASH_REDIS_REST_URL ?? "").trim();
+  if (!upstashUrl) {
+    issues.push("UPSTASH_REDIS_REST_URL is required in production (shared rate limiting across serverless instances).");
+  } else {
+    const url = parseHttpUrl(upstashUrl);
+    if (!url || url.protocol !== "https:") {
+      issues.push("UPSTASH_REDIS_REST_URL should be an https:// URL (from the Upstash console).");
+    }
+  }
+
+  if (!(loaded.UPSTASH_REDIS_REST_TOKEN ?? "").trim()) {
+    issues.push("UPSTASH_REDIS_REST_TOKEN is required in production (shared rate limiting).");
+  }
+
   if ((processEnv.AUTH_TRUST_HOST ?? "").toLowerCase() === "true") {
     issues.push(
       "AUTH_TRUST_HOST=true trusts X-Forwarded-Host headers. Keep it false in production behind a proxy that sets Host correctly (only set true if the host cannot be determined otherwise).",
@@ -129,6 +157,10 @@ export function assertProductionEnv(): void {
     CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
     CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
     CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    EMAIL_FROM: process.env.EMAIL_FROM,
+    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   });
   for (const issue of issues) {
     console.error(`[env] ${issue}`);
