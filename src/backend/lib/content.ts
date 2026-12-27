@@ -35,12 +35,20 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   },
   disallowedTagsMode: "discard",
   transformTags: {
-    // Images (Phase 07.1): keep only http(s) sources with sane sizing.
+    // Images (Phase 07.1): keep only https or same-origin sources with
+    // sane sizing. sanitize-html's scheme check alone lets
+    // protocol-relative (`//host/x.png`) and plain `http://` sources
+    // through — the former inherits https under CSP `img-src https:`
+    // (third-party tracking/hotlinking), the latter is mixed content
+    // the CSP would block anyway — so validate explicitly here.
     // width/height must be plain pixel counts or percentages and align
     // one of left/center/right — anything else is dropped, never echoed.
     img: (_tagName, attribs) => {
       const clean: Record<string, string> = {};
-      if (attribs.src) clean.src = attribs.src;
+      const src = attribs.src?.trim();
+      if (src && (isHttpsUrl(src) || isSameOriginPath(src))) {
+        clean.src = src;
+      }
       if (attribs.alt !== undefined) clean.alt = attribs.alt;
       if (attribs.title !== undefined) clean.title = attribs.title;
       for (const dim of ["width", "height"] as const) {
