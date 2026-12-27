@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { createBlogAction, updateBlogAction } from "@/backend/actions/blog";
 import { Logo } from "@/frontend/components/logo";
 import { CoverUploader } from "@/frontend/components/editor/cover-uploader";
+import { TagInput } from "@/frontend/components/editor/tag-input";
 import { RichTextEditor } from "@/frontend/components/editor/rich-text-editor";
 import { Button } from "@/frontend/components/ui/button";
 import { Label } from "@/frontend/components/ui/label";
@@ -39,6 +40,7 @@ export type BlogEditorInitialData = {
   coverImage: string | null;
   category: string;
   status: EditorStatus;
+  tags?: string[];
   /** Last-saved timestamp, used as the optimistic-concurrency token. */
   updatedAt?: string | Date;
 };
@@ -53,7 +55,8 @@ type EditorField =
   | "slug"
   | "content"
   | "coverImage"
-  | "category";
+  | "category"
+  | "tags";
 
 type EditorFieldErrors = Partial<Record<EditorField, string[]>>;
 
@@ -82,6 +85,7 @@ export function BlogEditor({
   const [coverImage, setCoverImage] = useState<string | null>(
     initialBlog?.coverImage ?? null,
   );
+  const [tags, setTags] = useState<string[]>(initialBlog?.tags ?? []);
   const [category, setCategory] = useState<BlogCategory>(
     initialBlog && isBlogCategory(initialBlog.category)
       ? initialBlog.category
@@ -198,6 +202,7 @@ export function BlogEditor({
       content,
       coverImage: coverImage ?? "",
       category,
+      tags,
       status: nextStatus,
       // Optimistic-concurrency token: the server rejects the save if the
       // article was modified elsewhere since it was loaded/last saved.
@@ -469,6 +474,23 @@ export function BlogEditor({
                 {fieldErrors.category ? (
                   <p className="field-error">{fieldErrors.category[0]}</p>
                 ) : null}
+              </div>
+
+              <div className="mt-4">
+                <Label htmlFor="article-tags">Tags</Label>
+                <div className="mt-1.5">
+                  <TagInput
+                    id="article-tags"
+                    value={tags}
+                    disabled={saving !== null}
+                    error={fieldErrors.tags?.[0]}
+                    onChange={(next) => {
+                      setTags(next);
+                      setIsDirty(true);
+                      clearField("tags");
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="mt-4 border-t border-line pt-4">

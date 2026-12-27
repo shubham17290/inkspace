@@ -27,6 +27,14 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // Draft previews (Phase 07.9) must never be cached by any CDN
+        // or shared cache — they expose unpublished content.
+        source: "/preview/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
     ];
   },
 };

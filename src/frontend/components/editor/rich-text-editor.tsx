@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import Image from "@tiptap/extension-image";
 import {
   Bold,
   Code2,
@@ -14,6 +15,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  Image as ImageIcon,
   Quote,
   Redo2,
   Strikethrough,
@@ -23,6 +25,78 @@ import {
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { cn } from "@/backend/lib/utils";
 import { isHttpUrl, isSameOriginPath } from "@/backend/lib/url";
+import { MAX_COVER_IMAGE_BYTES } from "@/backend/lib/constants";
+
+type ImageAlign = "left" | "center" | "right";
+
+const ALIGN_OPTIONS: { value: ImageAlign; label: string }[] = [
+  { value: "left", label: "Left" },
+  { value: "center", label: "Center" },
+  { value: "right", label: "Right" },
+];
+
+/**
+ * Image node with an alignment attribute (Phase 07.1). The server
+ * sanitizer only permits align=left|center|right, and article CSS
+ * floats/centers accordingly. Width/height come from the extension's
+ * resize support.
+ */
+const AlignedImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: "center",
+        parseHTML: (element) => element.getAttribute("align") || "center",
+        renderHTML: (attributes) => ({ align: attributes.align as string }),
+      },
+    };
+  },
+});
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+/** Upload via XHR so progress is reportable; server validates again. */
+function uploadInlineImage(
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("kind", "inline");
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const payload = JSON.parse(xhr.responseText) as {
+          data?: { url?: string };
+          error?: string;
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && payload.data?.url) {
+          resolve(payload.data.url);
+        } else {
+          reject(new Error(payload.error || "The image could not be uploaded."));
+        }
+      } catch {
+        reject(new Error("The image could not be uploaded."));
+      }
+    };
+    xhr.onerror = () =>
+      reject(new Error("The upload failed. Check your connection and try again."));
+    xhr.send(formData);
+  });
+}
 
 type RichTextEditorProps = {
   value: string;
@@ -75,6 +149,12 @@ export function RichTextEditor({
 }: RichTextEditorProps) {
   const [wordCount, setWordCount] = useState(0);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [imagePanelOpen, setImagePanelOpen] = useState(false);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageAlign, setImageAlign] = useState<ImageAlign>("center");
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -94,6 +174,9 @@ export function RichTextEditor({
       Placeholder.configure({
         placeholder:
           "Begin anywhere. The first sentence does not have to be the first one.",
+      }),
+      AlignedImage.configure({
+        resize: { enabled: true, minWidth: 120 },
       }),
     ],
     content: value,
@@ -143,6 +226,70 @@ export function RichTextEditor({
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
   }
 
+  function insertImageAtCursor(src: string, alt: string) {
+    if (!editor) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "image",
+        attrs: { src, alt, align: imageAlign },
+      })
+      .run();
+    setImagePanelOpen(false);
+    setImageUrl("");
+    setImageError(null);
+  }
+
+  function handleInsertImageFromUrl() {
+    const src = imageUrl.trim();
+    if (!src) {
+      setImageError("Paste an image URL or upload a file.");
+      return;
+    }
+    // External hotlinking is deliberately not offered (Phase 07.1):
+    // uploads land on Cloudinary, and same-origin paths cover local
+    // assets. Anything else must go through the uploader.
+    const isCloudinaryUrl = /^https:\/\/res\.cloudinary\.com\//i.test(src);
+    if (!isCloudinaryUrl && !isSameOriginPath(src)) {
+      setImageError(
+        "Upload the image instead, or use a same-origin path (e.g. /covers/photo.jpg).",
+      );
+      return;
+    }
+    insertImageAtCursor(src, "");
+  }
+
+  async function handleImageFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setImageError(null);
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+      setImageError("Use a JPG, PNG, WebP, or GIF image.");
+      return;
+    }
+    if (file.size > MAX_COVER_IMAGE_BYTES) {
+      setImageError("That image is larger than 5 MB.");
+      return;
+    }
+    setUploadProgress(0);
+    try {
+      const url = await uploadInlineImage(file, setUploadProgress);
+      const alt = file.name
+        .replace(/\.[^.]+$/, "")
+        .replace(/[-_]+/g, " ")
+        .trim();
+      insertImageAtCursor(url, alt);
+    } catch (error) {
+      setImageError(
+        error instanceof Error ? error.message : "The image could not be uploaded.",
+      );
+    } finally {
+      setUploadProgress(null);
+    }
+  }
+
   return (
     <div className="min-w-0">
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -183,6 +330,16 @@ export function RichTextEditor({
                 onClick={handleLinkToggle}
               >
                 <Link2 className="size-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Insert image"
+                active={imagePanelOpen}
+                onClick={() => {
+                  setImagePanelOpen((open) => !open);
+                  setImageError(null);
+                }}
+              >
+                <ImageIcon className="size-3.5" />
               </ToolbarButton>
 
               <span className="mx-1 h-5 w-px shrink-0 bg-line" />
@@ -280,6 +437,111 @@ export function RichTextEditor({
           )}
         </div>
 
+        {imagePanelOpen ? (
+          <div className="border-b border-line bg-paper px-4 py-4 sm:px-7">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={imageFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="sr-only"
+                aria-label="Upload an image file"
+                onChange={handleImageFileSelected}
+              />
+              <button
+                type="button"
+                onClick={() => imageFileInputRef.current?.click()}
+                disabled={uploadProgress !== null}
+                className="inline-flex h-9 items-center gap-2 rounded-md bg-ink px-3.5 text-[13px] font-medium text-paper transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+              >
+                <ImageIcon className="size-4" aria-hidden="true" />
+                {uploadProgress !== null
+                  ? `Uploading… ${uploadProgress}%`
+                  : "Upload image"}
+              </button>
+              <span className="text-[12px] text-muted">
+                JPG, PNG, WebP, or GIF up to 5 MB — or paste a URL:
+              </span>
+            </div>
+
+            {uploadProgress !== null ? (
+              <div
+                className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-secondary"
+                role="progressbar"
+                aria-valuenow={uploadProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Image upload progress"
+              >
+                <div
+                  className="h-full bg-accent transition-[width] duration-150"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label htmlFor="editor-image-url" className="sr-only">
+                Image URL
+              </label>
+              <input
+                id="editor-image-url"
+                type="url"
+                value={imageUrl}
+                onChange={(event) => setImageUrl(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    handleInsertImageFromUrl();
+                  }
+                }}
+                placeholder="https://…"
+                className="h-9 min-w-52 flex-1 rounded-md border border-line bg-surface px-3 text-[13px] text-ink outline-none placeholder:text-muted/70 focus:border-line-strong focus:ring-2 focus:ring-accent/20"
+              />
+              <fieldset className="inline-flex items-center gap-1" aria-label="Image alignment">
+                {ALIGN_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`inline-flex h-9 cursor-pointer items-center rounded-md px-2.5 text-[12px] font-medium transition-colors ${
+                      imageAlign === option.value
+                        ? "bg-ink text-paper"
+                        : "text-muted hover:bg-secondary hover:text-ink"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="editor-image-align"
+                      value={option.value}
+                      checked={imageAlign === option.value}
+                      onChange={() => setImageAlign(option.value)}
+                      className="sr-only"
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </fieldset>
+              <button
+                type="button"
+                onClick={handleInsertImageFromUrl}
+                disabled={uploadProgress !== null}
+                className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-3.5 text-[13px] font-medium text-ink transition-colors hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+              >
+                Insert at cursor
+              </button>
+            </div>
+
+            {imageError ? (
+              <p className="mt-2 text-[12px] leading-snug text-destructive" role="alert">
+                {imageError}
+              </p>
+            ) : null}
+            <p className="mt-2 text-[12px] leading-snug text-muted">
+              Drag the image corners to resize. Alignment applies when the
+              image is inserted.
+            </p>
+          </div>
+        ) : null}
+
         <div className="min-w-0 px-4 py-5 sm:px-7 sm:py-8">
           <EditorContent editor={editor} />
         </div>
@@ -290,8 +552,10 @@ export function RichTextEditor({
         </div>
       </div>
 
-      {error || linkError ? (
-        <p className="mt-2 text-[12px] leading-snug text-destructive">{error ?? linkError}</p>
+      {error || linkError || imageError ? (
+        <p className="mt-2 text-[12px] leading-snug text-destructive" role="alert">
+          {error ?? linkError ?? imageError}
+        </p>
       ) : null}
     </div>
   );

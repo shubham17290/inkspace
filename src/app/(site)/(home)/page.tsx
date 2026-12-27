@@ -58,6 +58,12 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true }
 };
 
+import { isValidSlug } from "@/backend/lib/slug";
+import {
+  isValidUsernameFormat,
+  normalizeUsernameInput,
+} from "@/backend/lib/username";
+
 /* Search params re-render the page, so keep it dynamic. */
 export const dynamic = "force-dynamic";
 
@@ -72,11 +78,14 @@ type HomePageProps = {
 function buildHomeHref(
   query: string,
   category: BlogCategory | "",
-  page = 1
+  page = 1,
+  filters: { tag?: string; author?: string } = {}
 ) {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (category) params.set("category", category);
+  if (filters.tag) params.set("tag", filters.tag);
+  if (filters.author) params.set("author", filters.author);
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/?${search}#latest` : "/#latest";
@@ -182,8 +191,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const category: BlogCategory | "" = isBlogCategory(rawCategory)
     ? rawCategory
     : "";
+  // Phase 07.10/07.11 filters, validated like the existing ones: invalid
+  // values degrade to "no filter" instead of erroring the homepage.
+  const rawTag =
+    typeof params.tag === "string"
+      ? params.tag.trim().toLowerCase().slice(0, 50)
+      : "";
+  const tagSlug = isValidSlug(rawTag) ? rawTag : "";
+  const rawAuthor =
+    typeof params.author === "string"
+      ? normalizeUsernameInput(params.author).slice(0, 30)
+      : "";
+  const authorUsername = isValidUsernameFormat(rawAuthor) ? rawAuthor : "";
 
-  const isFiltering = Boolean(query || category);
+  const isFiltering = Boolean(query || category || tagSlug || authorUsername);
 
   /* Pagination: page 1 unfiltered shows featured + PAGE_SIZE latest;
      every other page (and all filtered views) shows PAGE_SIZE. The count
@@ -198,7 +219,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? Math.min(parsedPage, 1000)
       : 1;
 
-  const totalCount = await getPublishedBlogsCount({ query, category });
+  const totalCount = await getPublishedBlogsCount({
+    query,
+    category,
+    tagSlug,
+    authorUsername,
+  });
   const totalPages = isFiltering
     ? Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
     : totalCount <= PAGE_SIZE + 1
@@ -215,6 +241,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const blogs = await getPublishedBlogs({
     query,
     category,
+    tagSlug,
+    authorUsername,
     limit: fetchLimit,
     skip
   });
@@ -225,13 +253,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const hasPrevPage = page > 1;
   const hasNextPage = page < totalPages;
 
-  const resultLabel = query
-    ? category
-      ? `“${query}” in ${category}`
-      : `Results for “${query}”`
-    : category
-      ? `${category} stories`
-      : "Latest stories";
+  const resultLabel = [
+    query ? `“${query}”` : "",
+    category ? `${category} stories` : "",
+    tagSlug ? `#${tagSlug}` : "",
+    authorUsername ? `@${authorUsername}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const hasContent = totalCount > 0;
   /* Hide the whole "latest" section on an empty, unfiltered site — the
@@ -402,6 +431,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               {category ? (
                 <input type="hidden" name="category" value={category} />
               ) : null}
+              {tagSlug ? (
+                <input type="hidden" name="tag" value={tagSlug} />
+              ) : null}
+              {authorUsername ? (
+                <input type="hidden" name="author" value={authorUsername} />
+              ) : null}
               <label htmlFor="site-search" className="sr-only">
                 Search stories and authors
               </label>
@@ -433,13 +468,22 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             aria-label="Filter by category"
             className="mt-6 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            <CategoryChip href={buildHomeHref(query, "")} active={!category}>
+            <CategoryChip
+              href={buildHomeHref(query, "", 1, {
+                tag: tagSlug,
+                author: authorUsername,
+              })}
+              active={!category}
+            >
               All
             </CategoryChip>
             {BLOG_CATEGORIES.map((item) => (
               <CategoryChip
                 key={item}
-                href={buildHomeHref(query, item)}
+                href={buildHomeHref(query, item, 1, {
+                  tag: tagSlug,
+                  author: authorUsername,
+                })}
                 active={category === item}
               >
                 {item}
@@ -496,7 +540,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             >
               {hasPrevPage ? (
                 <Button asChild variant="outline">
-                  <Link href={buildHomeHref(query, category, page - 1)}>
+                  <Link
+                    href={buildHomeHref(query, category, page - 1, {
+                      tag: tagSlug,
+                      author: authorUsername,
+                    })}
+                  >
                     Previous
                   </Link>
                 </Button>
@@ -513,7 +562,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               </span>
               {hasNextPage ? (
                 <Button asChild variant="outline">
-                  <Link href={buildHomeHref(query, category, page + 1)}>
+                  <Link
+                    href={buildHomeHref(query, category, page + 1, {
+                      tag: tagSlug,
+                      author: authorUsername,
+                    })}
+                  >
                     Next
                   </Link>
                 </Button>

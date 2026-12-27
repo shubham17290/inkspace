@@ -4,7 +4,15 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, FileText, Globe2, PenLine, Plus } from "lucide-react";
+import {
+  CalendarDays,
+  FileText,
+  Globe2,
+  Images,
+  PenLine,
+  Plus,
+  Settings,
+} from "lucide-react";
 import { AuthorAvatar } from "@/frontend/components/author-avatar";
 import { BlogRow } from "@/frontend/components/dashboard/blog-row";
 import { EmptyState } from "@/frontend/components/empty-state";
@@ -369,6 +377,32 @@ export default async function DashboardPage({
                   </dd>
                 </div>
               </dl>
+            </div>
+
+            <div className="surface-card p-5">
+              <p className="eyebrow">Studio</p>
+              <div className="mt-4 space-y-2">
+                <Button asChild variant="outline" className="w-full justify-start">
+                  <Link href="/dashboard/media">
+                    <Images className="size-4" aria-hidden="true" />
+                    Media library
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="w-full justify-start">
+                  <Link href="/dashboard/settings">
+                    <Settings className="size-4" aria-hidden="true" />
+                    Profile settings
+                  </Link>
+                </Button>
+                {profile.username ? (
+                  <Button asChild variant="ghost" className="w-full justify-start">
+                    <Link href={`/author/${profile.username}`}>
+                      <Globe2 className="size-4" aria-hidden="true" />
+                      View public profile
+                    </Link>
+                  </Button>
+                ) : null}
+              </div>
             </div>
 
             <div className="rounded-xl border border-dashed border-line-strong bg-surface/50 p-5">

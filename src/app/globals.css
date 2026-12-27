@@ -359,6 +359,35 @@
   text-decoration-color: currentColor;
 }
 
+/* In-body images (Phase 07.1): bounded width, gentle rounding, and
+   float alignment driven by the sanitizer-approved `align` attribute. */
+.article-prose img,
+.tiptap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5em auto;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-line, #e7e0d2);
+}
+.article-prose img[align="left"],
+.tiptap img[align="left"] {
+  float: left;
+  clear: both;
+  margin: 0.4em 1.5em 1em 0;
+}
+.article-prose img[align="right"],
+.tiptap img[align="right"] {
+  float: right;
+  clear: both;
+  margin: 0.4em 0 1em 1.5em;
+}
+.article-prose img[align="center"],
+.tiptap img[align="center"] {
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .article-prose strong {
   color: var(--color-ink);
   font-weight: 600;
