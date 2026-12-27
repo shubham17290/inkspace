@@ -228,7 +228,49 @@ test("getProductionEnvIssues requires Resend + Upstash in production (Phase 06)"
 
   // Outside production these are optional (dev fallbacks apply).
   assert.deepEqual(
-    getProductionEnvIssues({ NODE_ENV: "development" } as NodeJS.ProcessEnv, { ...base }),
+    getProductionEnvIssues({ NODE_ENV: "development" } as NodeJS.ProcessEnv, { ...base }),    [],
+  );
+});
+
+test("getProductionEnvIssues checks SITE_URL before APP_URL (runtime precedence)", () => {
+  // Regression: getSiteUrl() prefers NEXT_PUBLIC_SITE_URL, but the
+  // validator checked NEXT_PUBLIC_APP_URL first — an http:// SITE_URL
+  // passed validation whenever a valid APP_URL was also set.
+  // (Fixture includes valid Phase 06 production credentials — Resend +
+  // Upstash — so SITE_URL precedence is the only variable under test.)
+  const base = {
+    DATABASE_URL:
+      "postgresql://app:secret@db.example.com:5432/inkspace?schema=public",
+    AUTH_SECRET:
+      "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==",
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "InkSpace <no-reply@blog.example.com>",
+    UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
+    UPSTASH_REDIS_REST_TOKEN: "test-token",
+  };
+  const issues = getProductionEnvIssues(
+    { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+    {
+      ...base,
+      NEXT_PUBLIC_SITE_URL: "http://blog.example.com",
+      NEXT_PUBLIC_APP_URL: "https://blog.example.com",
+    },
+  );
+  assert.ok(
+    issues.some((i) => i.includes("https://")),
+    `expected https issue, got: ${issues.join("; ")}`,
+  );
+  // And the mirror image (good SITE_URL, bad APP_URL) passes, since
+  // SITE_URL is the one the app actually uses.
+  assert.deepEqual(
+    getProductionEnvIssues(
+      { NODE_ENV: "production" } as NodeJS.ProcessEnv,
+      {
+        ...base,
+        NEXT_PUBLIC_SITE_URL: "https://blog.example.com",
+        NEXT_PUBLIC_APP_URL: "http://blog.example.com",
+      },
+    ),
     [],
   );
 });

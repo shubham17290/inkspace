@@ -14,15 +14,17 @@ type LoginPageProps = {
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  // DB-verified (not raw JWT): a stale session for a deleted user must
-  // show the login form, not bounce to /dashboard forever.
-  const user = await getCurrentUser();
-  if (user) {
-    redirect("/dashboard");
-  }
-
   const params = await searchParams;
   const callbackUrl = getSafeCallbackUrl(params.callbackUrl);
+
+  // DB-verified (not raw JWT): a stale session for a deleted user must
+  // show the login form, not bounce to /dashboard forever. Signed-in users
+  // keep their requested target (already sanitized) instead of always
+  // landing on /dashboard.
+  const user = await getCurrentUser();
+  if (user) {
+    redirect(callbackUrl);
+  }
 
   return <LoginForm callbackUrl={callbackUrl} />;
 }

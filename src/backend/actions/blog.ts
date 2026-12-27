@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/backend/lib/session";
 import { prisma } from "@/backend/lib/prisma";
 import { sanitizeBlogContent } from "@/backend/lib/content";
-import { buildUniqueSlug, generateSlug } from "@/backend/lib/slug";
+import { generateSlug, slugCandidate } from "@/backend/lib/slug";
 import { MAX_SLUG_LENGTH } from "@/backend/lib/constants";
 import {
   blogInputSchema,
@@ -81,27 +81,42 @@ function mapFieldErrors(
   return fieldErrors;
 }
 
+/**
+ * Find the first free slug by probing candidates (`base`, `base-2`, …)
+ * against the unique index — one indexed lookup in the common case.
+ * The previous implementation fetched *every* slug sharing the base
+ * prefix (`startsWith`), which for a short base like "a" hauls back a
+ * large slice of the table on every save. Probing is bounded (50 tries,
+ * then a timestamped fallback) and produces identical results; the
+ * callers' P2002 retry loop still covers the race where a candidate is
+ * taken between probing and inserting.
+ */
+const MAX_SLUG_PROBES = 50;
+
 async function resolveUniqueSlug(
   requestedSlug: string,
   title: string,
   excludeId?: string,
 ): Promise<string> {
   const base = requestedSlug || title;
-  const baseSlug = generateSlug(base, MAX_SLUG_LENGTH);
 
-  const existing = await prisma.blog.findMany({
-    where: {
-      slug: { startsWith: baseSlug },
-      ...(excludeId ? { NOT: { id: excludeId } } : {}),
-    },
-    select: { slug: true },
-  });
+  for (let attempt = 1; attempt <= MAX_SLUG_PROBES; attempt += 1) {
+    const candidate = slugCandidate(base, attempt, MAX_SLUG_LENGTH);
+    const taken = await prisma.blog.findFirst({
+      where: {
+        slug: candidate,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (!taken) {
+      return candidate;
+    }
+  }
 
-  return buildUniqueSlug(
-    base,
-    existing.map((blog) => blog.slug),
-    MAX_SLUG_LENGTH,
-  );
+  return `${generateSlug(base, MAX_SLUG_LENGTH - 6)}-${Date.now()
+    .toString()
+    .slice(-5)}`;
 }
 
 function revalidateBlogViews(slug: string, previousSlug?: string | null) {

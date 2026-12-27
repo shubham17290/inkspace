@@ -16,14 +16,14 @@ type RegisterPageProps = {
 export default async function RegisterPage({
   searchParams,
 }: RegisterPageProps) {
+  const params = await searchParams;
+  const callbackUrl = getSafeCallbackUrl(params.callbackUrl);
+
   // DB-verified (not raw JWT) — see login/page.tsx.
   const user = await getCurrentUser();
   if (user) {
-    redirect("/dashboard");
+    redirect(callbackUrl);
   }
-
-  const params = await searchParams;
-  const callbackUrl = getSafeCallbackUrl(params.callbackUrl);
 
   return <RegisterForm callbackUrl={callbackUrl} />;
 }

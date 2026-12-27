@@ -52,3 +52,36 @@ export function getSafeCallbackUrl(value: unknown): string {
 
   return value;
 }
+
+/**
+ * Resolve the Auth.js `redirect` callback decision in one testable place.
+ *
+ * Auth.js hands us an arbitrary `url` (often the user-supplied callbackUrl)
+ * plus the trusted `baseUrl`. Rules:
+ *  - Absolute URLs whose ORIGIN exactly matches the base origin are
+ *    reduced to their path+query and re-validated like any callbackUrl.
+ *    Origin comparison (not string prefix) matters: `https://example.com`
+ *    is a string prefix of `https://example.com.evil.com` and of
+ *    `https://example.com@evil.com`, and the old prefix check relied on
+ *    the pathname-rebuild to stay safe by accident.
+ *  - Everything else (foreign origins, relative paths we cannot parse as
+ *    absolute, protocol-relative tricks) goes through
+ *    `getSafeCallbackUrl`, which only ever returns a same-origin path or
+ *    the `/dashboard` fallback.
+ *
+ * The result is always `${baseUrl}${safePath}`, so it can never point
+ * off-origin.
+ */
+export function resolveAuthRedirect(url: string, baseUrl: string): string {
+  const base = baseUrl.replace(/\/+$/, "");
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.origin === new URL(base).origin) {
+      return `${base}${getSafeCallbackUrl(`${parsed.pathname}${parsed.search}`)}`;
+    }
+    return `${base}/dashboard`;
+  } catch {
+    return `${base}${getSafeCallbackUrl(url)}`;
+  }
+}

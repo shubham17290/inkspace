@@ -68,7 +68,10 @@ export async function getPublishedBlogs({
 }: PublishedBlogsOptions = {}): Promise<PublicBlog[]> {
   return prisma.blog.findMany({
     where: buildPublishedWhere(query, category),
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+    // `slug` is a unique final tiebreaker: posts sharing publishedAt and
+    // createdAt (bulk imports, same-second publishes) otherwise page in
+    // arbitrary order and can repeat or vanish between pages.
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }, { slug: "asc" }],
     skip,
     take: limit,
     select: publicBlogSelect,
@@ -102,7 +105,9 @@ export async function getPublishedBlogSummaries({
 }: { skip?: number; take?: number } = {}): Promise<PublishedBlogSummary[]> {
   return prisma.blog.findMany({
     where: { status: "PUBLISHED" },
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+    // Same unique tiebreaker as getPublishedBlogs — the sitemap batches
+    // with offset pagination and needs a stable order across batches.
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }, { slug: "asc" }],
     skip,
     take,
     select: { slug: true, publishedAt: true, createdAt: true },

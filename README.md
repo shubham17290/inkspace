@@ -30,7 +30,8 @@ stories from a private writer's desk.
   story to drafts. Only the author can edit or delete a story.
 - **Safety:** every write is validated server-side with Zod, content is
   sanitized with `sanitize-html` before storage and again before rendering,
-  and cover URLs must be `http(s)`.
+  and covers must be `https://` URLs or same-origin paths
+  (e.g. the seeded `/covers/*.svg` assets).
 - **Presentation:** warm paper palette with a terracotta accent, editorial
   typography (Fraunces / Inter / Newsreader), loading, error, and 404 states,
   and responsive layouts verified down to 390px.

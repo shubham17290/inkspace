@@ -10,6 +10,7 @@ import {
   Heading2,
   Heading3,
   Italic,
+  Link2,
   List,
   ListOrdered,
   Minus,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { cn } from "@/backend/lib/utils";
+import { isHttpUrl, isSameOriginPath } from "@/backend/lib/url";
 
 type RichTextEditorProps = {
   value: string;
@@ -72,6 +74,7 @@ export function RichTextEditor({
   error,
 }: RichTextEditorProps) {
   const [wordCount, setWordCount] = useState(0);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -108,6 +111,38 @@ export function RichTextEditor({
     },
   });
 
+  /**
+   * Toggle a link on the current selection. The server sanitizer only
+   * allows http/https/mailto hrefs (plus same-origin paths), so validate
+   * here with the same rules instead of letting a `javascript:` href into
+   * the editor merely to be stripped silently on save.
+   */
+  function handleLinkToggle() {
+    if (!editor) return;
+    setLinkError(null);
+
+    if (editor.isActive("link")) {
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      return;
+    }
+
+    if (editor.state.selection.empty) {
+      setLinkError("Select some text first, then add a link to it.");
+      return;
+    }
+
+    const input = window.prompt("Link URL");
+    if (!input) return;
+    const href = input.trim();
+    const isMailto = /^mailto:[^@\s]+@[^@\s]+$/i.test(href);
+    if (!isHttpUrl(href) && !isMailto && !isSameOriginPath(href)) {
+      setLinkError("Enter an http(s) URL, an email address (mailto:…), or a same-origin path.");
+      return;
+    }
+
+    editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  }
+
   return (
     <div className="min-w-0">
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -141,6 +176,13 @@ export function RichTextEditor({
                 onClick={() => editor.chain().focus().toggleStrike().run()}
               >
                 <Strikethrough className="size-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Link"
+                active={editor.isActive("link")}
+                onClick={handleLinkToggle}
+              >
+                <Link2 className="size-3.5" />
               </ToolbarButton>
 
               <span className="mx-1 h-5 w-px shrink-0 bg-line" />
@@ -248,8 +290,8 @@ export function RichTextEditor({
         </div>
       </div>
 
-      {error ? (
-        <p className="mt-2 text-[12px] leading-snug text-destructive">{error}</p>
+      {error || linkError ? (
+        <p className="mt-2 text-[12px] leading-snug text-destructive">{error ?? linkError}</p>
       ) : null}
     </div>
   );
