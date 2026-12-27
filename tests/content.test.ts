@@ -77,3 +77,25 @@ test("isValidCoverImage accepts only https URLs", () => {
   assert.equal(isValidCoverImage("data:image/png;base64,abc"), false);
   assert.equal(isValidCoverImage(""), false);
 });
+
+test("htmlToPlainText decodes entities exactly once (no double-decode)", () => {
+  // Regression: sequential replaces turned `&amp;lt;` (literal "&lt;")
+  // into "<", corrupting excerpts and meta descriptions.
+  assert.equal(htmlToPlainText("<p>&amp;lt;3 &amp;amp; done</p>"), "&lt;3 &amp; done");
+  assert.equal(htmlToPlainText("<p>&amp;#65;</p>"), "&#65;");
+});
+
+test("htmlToPlainText decodes numeric entities", () => {
+  assert.equal(htmlToPlainText("<p>&#65;&#x42;c&#39;s</p>"), "ABc's");
+});
+
+test("isValidCoverImage accepts same-origin paths used by seeded covers", () => {
+  // Regression: seed data stores /covers/*.svg, but the https-only check
+  // made every seeded post uneditable (save always failed validation).
+  assert.equal(isValidCoverImage("/covers/quiet-web.svg"), true);
+  assert.equal(isValidCoverImage("/covers/quiet-web.svg?v=2"), true);
+  assert.equal(isValidCoverImage("//evil.example/cover.jpg"), false);
+  assert.equal(isValidCoverImage("/\\evil.example/cover.jpg"), false);
+  assert.equal(isValidCoverImage("/%2fevil.example/cover.jpg"), false);
+  assert.equal(isValidCoverImage("/covers/my cover.jpg"), false);
+});

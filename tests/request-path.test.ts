@@ -68,3 +68,24 @@ test("resolveDashboardPath falls back for missing or unsafe paths", () => {
     false,
   );
 });
+
+test("isSafeDashboardPath rejects percent-encoded traversal segments", () => {
+  assert.equal(isSafeDashboardPath("/dashboard/%2e%2e/secret"), false);
+  assert.equal(isSafeDashboardPath("/dashboard/%2E%2E/secret"), false);
+  assert.equal(isSafeDashboardPath("/dashboard/.%2e/secret"), false);
+  assert.equal(isSafeDashboardPath("/dashboard/%2e./secret"), false);
+  assert.equal(isSafeDashboardPath("/dashboard/edit/abc"), true);
+});
+
+test("resolveDashboardPath only appends search strings starting with ?", () => {
+  // Regression: a non-query `x-search` value was appended verbatim,
+  // smuggling extra path segments into the post-login target.
+  assert.equal(
+    resolveDashboardPath("/dashboard", "//evil.example", "/dashboard"),
+    "/dashboard",
+  );
+  assert.equal(
+    resolveDashboardPath("/dashboard", "?tab=drafts", "/dashboard"),
+    "/dashboard?tab=drafts",
+  );
+});

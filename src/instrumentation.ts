@@ -15,6 +15,19 @@ export async function register() {
     process.env.NODE_ENV === "production"
   ) {
     const { assertProductionEnv } = await import("./backend/lib/env");
-    assertProductionEnv();
+    try {
+      assertProductionEnv();
+    } catch (error) {
+      // Fail fast for real: merely throwing here leaves a zombie server
+      // that answers 500 to every request (verified live) — health checks
+      // fail confusingly and nothing alerts on the actual misconfig.
+      // Exiting surfaces the `[env]` lines logged above and lets the
+      // platform restart/alert on the crash loop instead.
+      console.error(
+        "[env] Production environment validation failed; refusing to serve traffic:",
+        error instanceof Error ? error.message : String(error),
+      );
+      process.exit(1);
+    }
   }
 }

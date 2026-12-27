@@ -95,3 +95,21 @@ test("blogInputSchema rejects a too-short title", () => {
 
   assert.equal(result.success, false);
 });
+
+test("blogInputSchema accepts the seeded same-origin cover path", () => {
+  // Regression: prisma/seed.ts stores "/covers/*.svg"; editing a seeded
+  // post must not fail validation on a cover the user never touched.
+  const result = blogInputSchema.safeParse({
+    ...validPublished,
+    coverImage: "/covers/quiet-web.svg",
+  });
+  assert.equal(result.success, true);
+});
+
+test("blogInputSchema still rejects protocol-relative cover URLs", () => {
+  const result = blogInputSchema.safeParse({
+    ...validPublished,
+    coverImage: "//evil.example/cover.jpg",
+  });
+  assert.equal(result.success, false);
+});

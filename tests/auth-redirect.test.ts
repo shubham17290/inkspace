@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getSafeCallbackUrl } from "../src/backend/lib/auth-redirect";
+import {
+  getSafeCallbackUrl,
+  resolveAuthRedirect,
+} from "../src/backend/lib/auth-redirect";
 
 test("getSafeCallbackUrl keeps local paths", () => {
   assert.equal(
@@ -41,4 +44,61 @@ test("getSafeCallbackUrl rejects control chars, traversal, and oversized values"
   assert.equal(getSafeCallbackUrl(`/dashboard/${"a".repeat(600)}`), "/dashboard");
   // Backslash anywhere, not just at the start.
   assert.equal(getSafeCallbackUrl("/dashboard\\evil"), "/dashboard");
+});
+
+
+const BASE = "https://inkspace.example";
+
+test("resolveAuthRedirect keeps same-origin absolute URLs (path+query only)", () => {
+  assert.equal(
+    resolveAuthRedirect(`${BASE}/dashboard/edit/abc?tab=content`, BASE),
+    `${BASE}/dashboard/edit/abc?tab=content`,
+  );
+  assert.equal(resolveAuthRedirect(BASE, BASE), `${BASE}/`);
+  // Trailing slash on baseUrl is normalized away.
+  assert.equal(
+    resolveAuthRedirect(`/dashboard`, `${BASE}/`),
+    `${BASE}/dashboard`,
+  );
+});
+
+test("resolveAuthRedirect sends foreign origins to /dashboard", () => {
+  assert.equal(
+    resolveAuthRedirect("https://evil.example/dashboard", BASE),
+    `${BASE}/dashboard`,
+  );
+  // Regression: the old string-prefix check treated these as same-origin
+  // because they start with the base URL text.
+  assert.equal(
+    resolveAuthRedirect("https://inkspace.example.evil.example/phish", BASE),
+    `${BASE}/dashboard`,
+  );
+  assert.equal(
+    resolveAuthRedirect("https://inkspace.example@evil.example/phish", BASE),
+    `${BASE}/dashboard`,
+  );
+  // Different scheme or port is a different origin.
+  assert.equal(
+    resolveAuthRedirect("http://inkspace.example/dashboard", BASE),
+    `${BASE}/dashboard`,
+  );
+  assert.equal(
+    resolveAuthRedirect("https://inkspace.example:8443/dashboard", BASE),
+    `${BASE}/dashboard`,
+  );
+});
+
+test("resolveAuthRedirect validates relative and tricky inputs like callbackUrls", () => {
+  assert.equal(resolveAuthRedirect("/dashboard/new", BASE), `${BASE}/dashboard/new`);
+  assert.equal(resolveAuthRedirect("//evil.example", BASE), `${BASE}/dashboard`);
+  assert.equal(resolveAuthRedirect("/\\evil.example", BASE), `${BASE}/dashboard`);
+  assert.equal(resolveAuthRedirect("", BASE), `${BASE}/dashboard`);
+  assert.equal(
+    resolveAuthRedirect(`${BASE}/%2f%2fevil.example`, BASE),
+    `${BASE}/dashboard`,
+  );
+  assert.equal(
+    resolveAuthRedirect("javascript:alert(1)", BASE),
+    `${BASE}/dashboard`,
+  );
 });

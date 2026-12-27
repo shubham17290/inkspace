@@ -34,7 +34,7 @@ export const blogInputSchema = z
       .trim()
       .max(500, "Cover image URL is too long.")
       .refine((value) => !value || isValidCoverImage(value), {
-        message: "Enter a valid https image URL.",
+        message: "Enter a valid https image URL, or a same-origin path such as /covers/my-cover.svg.",
       })
       .optional()
       .transform((value) => value ?? ""),
