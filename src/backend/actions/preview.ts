@@ -44,35 +44,43 @@ export async function createPreviewLinkAction(
     return { success: false, message: "You need to sign in to create a preview link." };
   }
 
-  const blog = await findOwnedBlog(blogId, currentUser.id);
-  if (!blog) {
-    return { success: false, message: "That article could not be found." };
-  }
-  if (blog.status !== "DRAFT") {
+  try {
+    const blog = await findOwnedBlog(blogId, currentUser.id);
+    if (!blog) {
+      return { success: false, message: "That article could not be found." };
+    }
+    if (blog.status !== "DRAFT") {
+      return {
+        success: false,
+        message: "Preview links are only needed for drafts — this article is already public.",
+      };
+    }
+
+    const attempt = await previewIssueLimiter.hit(currentUser.id);
+    if (!attempt.allowed) {
+      return {
+        success: false,
+        message: "Too many preview links created recently. Please wait a few minutes.",
+      };
+    }
+
+    const { rawToken, expiresAt } = await issuePreviewLink({
+      blogId: blog.id,
+      userId: currentUser.id,
+    });
+
+    return {
+      success: true,
+      path: `/preview/${rawToken}`,
+      expiresAt: expiresAt.toISOString(),
+    };
+  } catch (error) {
+    console.error("Failed to create preview link", error);
     return {
       success: false,
-      message: "Preview links are only needed for drafts — this article is already public.",
+      message: "We could not create a preview link. Please try again.",
     };
   }
-
-  const attempt = await previewIssueLimiter.hit(currentUser.id);
-  if (!attempt.allowed) {
-    return {
-      success: false,
-      message: "Too many preview links created recently. Please wait a few minutes.",
-    };
-  }
-
-  const { rawToken, expiresAt } = await issuePreviewLink({
-    blogId: blog.id,
-    userId: currentUser.id,
-  });
-
-  return {
-    success: true,
-    path: `/preview/${rawToken}`,
-    expiresAt: expiresAt.toISOString(),
-  };
 }
 
 export async function revokePreviewLinkAction(

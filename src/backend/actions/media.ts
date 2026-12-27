@@ -24,10 +24,19 @@ export async function deleteMediaAction(
     return { success: false, message: "That media item could not be found." };
   }
 
-  const result = await deleteUserMedia({
-    mediaId,
-    userId: currentUser.id,
-  });
+  let result: Awaited<ReturnType<typeof deleteUserMedia>>;
+  try {
+    result = await deleteUserMedia({
+      mediaId,
+      userId: currentUser.id,
+    });
+  } catch (error) {
+    console.error("Failed to delete media", error);
+    return {
+      success: false,
+      message: "We could not delete that image. Please try again.",
+    };
+  }
 
   if (result.ok) {
     revalidatePath("/dashboard/media");

@@ -14,9 +14,11 @@ stories from a private writer's desk.
   `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`,
   `/dashboard`, `/dashboard/new`, `/dashboard/edit/[id]`, `/dashboard/media`,
   `/dashboard/settings`, `/preview/[token]` (private draft links), `/feed.xml` (RSS).
-  Every route segment has a loading skeleton, so navigation updates instantly
-  while the server component streams in; known-missing pages render a
-  contextual 404 inside the right layout (site / desk / editor / auth).
+  Home, dashboard, editor, and auth segments stream a loading skeleton.
+  Article, author, and preview pages resolve their lookup before
+  streaming, so a missing resource returns a true HTTP 404 (not a
+  soft-404) rendered contextually inside the right layout
+  (site / desk / editor / auth).
 - **Auth:** registration with duplicate-email handling, credentials login,
   logout, and protected routes that redirect to `/login?callbackUrl=…`.
 - **Account recovery:** forgot-password flow with hashed, single-use,

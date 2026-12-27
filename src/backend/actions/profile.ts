@@ -94,10 +94,19 @@ export async function updateProfileAction(
   }
 
   if (update.username !== undefined) {
-    const taken = await prisma.user.findUnique({
-      where: { username: update.username },
-      select: { id: true },
-    });
+    let taken: { id: string } | null;
+    try {
+      taken = await prisma.user.findUnique({
+        where: { username: update.username },
+        select: { id: true },
+      });
+    } catch (error) {
+      console.error("Failed to check username availability", error);
+      return {
+        success: false,
+        message: "We could not save your profile. Please try again.",
+      };
+    }
     if (taken && taken.id !== currentUser.id) {
       return {
         success: false,
