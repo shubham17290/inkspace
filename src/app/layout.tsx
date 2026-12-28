@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, Newsreader } from "next/font/google";
 import { ThemeProvider } from "@/frontend/components/theme-provider";
+import { BackToTop } from "@/frontend/components/back-to-top";
 import { Toaster } from "@/frontend/components/ui/sonner";
 import {
   SITE_DESCRIPTION,
@@ -185,6 +186,7 @@ export default function RootLayout({
             the default scheme, not the user's choice. */}
         <ThemeProvider>
           {children}
+          <BackToTop />
           <Toaster />
         </ThemeProvider>
       </body>

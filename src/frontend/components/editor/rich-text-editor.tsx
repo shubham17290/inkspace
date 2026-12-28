@@ -645,7 +645,7 @@ export function RichTextEditor({
                 {ALIGN_OPTIONS.map((option) => (
                   <label
                     key={option.value}
-                    className={`inline-flex h-9 cursor-pointer items-center rounded-md px-2.5 text-[12px] font-medium transition-colors ${
+                    className={`inline-flex h-9 cursor-pointer items-center rounded-md px-2.5 text-[12px] font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/50 ${
                       imageAlign === option.value
                         ? "bg-ink text-paper"
                         : "text-muted hover:bg-secondary hover:text-ink"
@@ -721,9 +721,11 @@ export function RichTextEditor({
         </div>
       </div>
 
-      {error || linkError || imageError ? (
+      {/* imageError already renders inside the image panel — don't
+          announce it twice. */}
+      {error || linkError ? (
         <p className="mt-2 text-[12px] leading-snug text-destructive" role="alert">
-          {error ?? linkError ?? imageError}
+          {error ?? linkError}
         </p>
       ) : null}
     </div>

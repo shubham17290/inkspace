@@ -5,6 +5,9 @@ import { ArrowLeft, ArrowRight, Clock3 } from "lucide-react";
 import { AuthorAvatar } from "@/frontend/components/author-avatar";
 import { BlogCover } from "@/frontend/components/blog-cover";
 import { Button } from "@/frontend/components/ui/button";
+import { ArticleToc } from "@/frontend/components/article/article-toc";
+import { ReadingProgress } from "@/frontend/components/article/reading-progress";
+import { ShareArticle } from "@/frontend/components/article/share-article";
 import { getPublishedBlogBySlug } from "@/backend/lib/blogs";
 import {
   getExcerpt,
@@ -114,8 +117,11 @@ export default async function BlogPage({ params }: BlogPageProps) {
     ? `/author/${blog.author.username}`
     : null;
 
+  const articleUrl = `${siteUrl}/blog/${blog.slug}`;
+
   return (
-    <article className="pb-16 md:pb-24">
+    <article id="article" className="pb-16 md:pb-24">
+      <ReadingProgress targetId="article-body" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd }}
@@ -164,9 +170,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
                 </p>
               </div>
             </div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
-              InkSpace Journal
-            </p>
+            <ShareArticle title={blog.title} url={articleUrl} />
           </div>
         </div>
       </header>
@@ -186,10 +190,20 @@ export default async function BlogPage({ params }: BlogPageProps) {
       ) : null}
 
       <div className="shell mt-10 md:mt-14">
-        <div
-          className="article-prose mx-auto min-w-0 max-w-[680px]"
-          dangerouslySetInnerHTML={{ __html: safeContent }}
-        />
+        <div className="relative mx-auto max-w-[680px]">
+          {/* Sticky TOC in the left margin on wide screens only; the
+              reading column itself never moves. */}
+          <aside className="absolute right-full top-0 mr-12 hidden h-full w-56 xl:block">
+            <div className="sticky top-24">
+              <ArticleToc targetId="article-body" />
+            </div>
+          </aside>
+          <div
+            id="article-body"
+            className="article-prose min-w-0"
+            dangerouslySetInnerHTML={{ __html: safeContent }}
+          />
+        </div>
 
         {blog.blogTags.length > 0 ? (
           <div className="mx-auto mt-12 flex max-w-[680px] flex-wrap gap-2">
@@ -231,12 +245,15 @@ export default async function BlogPage({ params }: BlogPageProps) {
                 </p>
               </div>
             </div>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/#latest">
-                More stories
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <ShareArticle title={blog.title} url={articleUrl} />
+              <Button asChild variant="outline" size="sm">
+                <Link href="/#latest">
+                  More stories
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            </div>
           </div>
         </div>
       </div>

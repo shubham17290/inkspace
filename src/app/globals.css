@@ -517,6 +517,39 @@
   }
 }
 
+/* Floated in-body images squeeze text into a narrow column on phones —
+   stack them full-width below the small breakpoint instead. */
+@media (max-width: 639px) {
+  .article-prose img[align="left"],
+  .article-prose img[align="right"],
+  .tiptap img[align="left"],
+  .tiptap img[align="right"] {
+    float: none;
+    margin: 1.5em auto;
+  }
+}
+
+/* TOC anchor jumps land below the sticky header + progress bar. */
+.article-prose :where(h2, h3)[id] {
+  scroll-margin-top: 6rem;
+}
+
+/* Quiet, theme-aware scrollbar (WebKit + Firefox). */
+html {
+  scrollbar-color: var(--line-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 3px solid var(--paper);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
 /* --- Tiptap editor — mirrors article-prose but tuned for editing ---------- */
 
 .tiptap {
