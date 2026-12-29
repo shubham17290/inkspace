@@ -5,9 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       # Dummy values only — the production build is dynamic and does not
       # query the database at build time; Prisma just needs a URL string
@@ -43,6 +51,7 @@ jobs:
   # file) — this job never touches production credentials or data.
   integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
@@ -103,6 +112,7 @@ jobs:
   # fail-closed Redis) are covered by unit + integration tests.
   live-auth:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
