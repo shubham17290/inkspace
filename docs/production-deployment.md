@@ -21,6 +21,8 @@ Required in production:
 | `NEXT_PUBLIC_APP_URL` | Yes | Public `https://…` URL (`https` enforced by validator) |
 | `AUTH_TRUST_HOST` | No | Leave unset/false. Only set `true` if the host cannot be determined otherwise — the prod validator warns on it. |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | No | All three or none; partial config is rejected at startup. Without them, `/api/upload` returns 503 and cover URLs fall back to pasted `https://` links. |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Yes | Password-reset and verification email; `EMAIL_FROM` domain must be verified in Resend |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Yes | Shared rate-limit store; production fails closed without it |
 | `SEED_PASSWORD` | No | Dev seeding only. Never set a shared production password. |
 
 On first boot with `NODE_ENV=production`, `lib/env.ts` logs each missing/invalid
@@ -45,28 +47,25 @@ InkSpace's production database runs on Supabase (PostgreSQL 17) in a
 them separate from any other application in the same project and out of
 Supabase's Data API, which only serves the `public` schema by default.
 
-Provisioned project (applied and verified 2026-12-12):
+Reference shape (provision your own project; keep its identifiers out of
+the repo):
 
 | Setting | Value |
 |---|---|
-| Project name | `supabase-cinnabar-chair` |
-| Project ref | `gymyytopgilmepapfczk` |
-| Region | `us-east-1` |
-| PostgreSQL | 17.12 |
+| PostgreSQL | 17 |
 | Schema | `inkspace` — `User`, `Blog`, `BlogStatus`, `_prisma_migrations` |
-| Supabase-side migration (applied outside this repo; Prisma history baselined to `20261108014135_init`) | `20261212071842_create_inkspace_schema` |
 
 Connection string — append `?schema=inkspace` to the direct connection string
 from **Project Settings → Database**:
 
 ```bash
-DATABASE_URL="postgresql://postgres:<db-password>@db.gymyytopgilmepapfczk.supabase.co:5432/postgres?schema=inkspace"
+DATABASE_URL="postgresql://postgres:<db-password>@<project-ref>.supabase.co:5432/postgres?schema=inkspace"
 ```
 
 - The **direct connection** above is the simplest and works with Prisma.
 - On **Vercel/serverless**, prefer the Supavisor pooler (Project Settings →
   Database → Connection pooling, transaction mode, port `6543`, username
-  `postgres.gymyytopgilmepapfczk`) and append
+  `postgres.<project-ref>`) and append
   `&pgbouncer=true&connection_limit=1` — transaction mode does not support
   prepared statements.
 - Never commit the database password. Store `DATABASE_URL` in the host's
@@ -101,9 +100,11 @@ reachable from Vercel's build network.
 
    | Variable | Value |
    |---|---|
-   | `DATABASE_URL` | `postgresql://postgres:<db-password>@db.gymyytopgilmepapfczk.supabase.co:5432/postgres?schema=inkspace` |
+   | `DATABASE_URL` | `postgresql://postgres:<db-password>@<project-ref>.supabase.co:5432/postgres?schema=inkspace` |
    | `AUTH_SECRET` | ≥ 32-char random string |
    | `NEXT_PUBLIC_APP_URL` | `https://<production-domain>` |
+   | `RESEND_API_KEY` / `EMAIL_FROM` | required in production |
+   | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | required in production |
    | `HEALTH_CHECK_TOKEN` | optional; enables `/api/health?deep=1` in production |
    | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | optional; all three or none |
 
