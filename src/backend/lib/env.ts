@@ -54,6 +54,20 @@ function parseHttpUrl(value: string): URL | null {
   }
 }
 
+/**
+ * Email verification gate for publishing / preview links.
+ * Required by default. Set REQUIRE_EMAIL_VERIFICATION=false only as a
+ * temporary measure while no sending domain is verified (e.g. Resend's
+ * onboarding@resend.dev sender, which can only mail the account owner) —
+ * otherwise new users can never verify and publishing stays locked.
+ * Remove the variable once a domain is verified to restore the gate.
+ */
+export function isEmailVerificationRequired(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return (env.REQUIRE_EMAIL_VERIFICATION ?? "").trim().toLowerCase() !== "false";
+}
+
 export function getProductionEnvIssues(
   processEnv: NodeJS.ProcessEnv,
   loaded: Record<string, string | undefined>,
@@ -141,6 +155,19 @@ export function getProductionEnvIssues(
     issues.push("UPSTASH_REDIS_REST_TOKEN is required in production (shared rate limiting).");
   }
 
+  const requireEmailVerification = (loaded.REQUIRE_EMAIL_VERIFICATION ?? "")
+    .trim()
+    .toLowerCase();
+  if (
+    requireEmailVerification &&
+    requireEmailVerification !== "true" &&
+    requireEmailVerification !== "false"
+  ) {
+    issues.push(
+      "REQUIRE_EMAIL_VERIFICATION must be \"true\" or \"false\" when set (omit it to require verification).",
+    );
+  }
+
   if ((processEnv.AUTH_TRUST_HOST ?? "").toLowerCase() === "true") {
     issues.push(
       "AUTH_TRUST_HOST=true trusts X-Forwarded-Host headers. Keep it false in production behind a proxy that sets Host correctly (only set true if the host cannot be determined otherwise).",
@@ -161,6 +188,7 @@ export function assertProductionEnv(): void {
     CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     EMAIL_FROM: process.env.EMAIL_FROM,
+    REQUIRE_EMAIL_VERIFICATION: process.env.REQUIRE_EMAIL_VERIFICATION,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   });

@@ -22,6 +22,7 @@ Required in production:
 | `AUTH_TRUST_HOST` | No | Leave unset/false. Only set `true` if the host cannot be determined otherwise — the prod validator warns on it. |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | No | All three or none; partial config is rejected at startup. Without them, `/api/upload` returns 503 and cover URLs fall back to pasted `https://` links. |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Yes | Password-reset and verification email; `EMAIL_FROM` domain must be verified in Resend |
+| `REQUIRE_EMAIL_VERIFICATION` | No | Set `false` temporarily while no sending domain is verified, so publishing is not locked behind undeliverable verification email; omit to require verification |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Yes | Shared rate-limit store; production fails closed without it |
 | `SEED_PASSWORD` | No | Dev seeding only. Never set a shared production password. |
 

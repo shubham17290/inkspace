@@ -113,6 +113,7 @@ fresh-environment runbook.
 | `NEXT_PUBLIC_APP_URL` | Yes | Public URL of the app |
 | `AUTH_TRUST_HOST` | Local dev | Set `true` locally; leave unset in production |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Production | Password-reset and verification email |
+| `REQUIRE_EMAIL_VERIFICATION` | No | `false` temporarily allows publishing without email verification (no verified sending domain yet) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Production | Shared rate-limit store |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Optional | Cover/media uploads (all three or none) |
 | `HEALTH_CHECK_TOKEN` | Optional | Bearer token for `GET /api/health?deep=1` in production |
