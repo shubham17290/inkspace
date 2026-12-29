@@ -15,12 +15,12 @@ export function BlogCard({ blog, priority = false }: BlogCardProps) {
   const publishedOn = blog.publishedAt ?? blog.createdAt;
 
   return (
-    <article className="group min-w-0">
+    <article className="group min-w-0 transition-transform duration-300 ease-out hover:-translate-y-1">
       <Link
         href={`/blog/${blog.slug}`}
         className="block min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
       >
-        <div className="overflow-hidden rounded-lg border border-line bg-secondary">
+        <div className="overflow-hidden rounded-lg border border-line bg-secondary shadow-sm shadow-ink/5 transition-shadow duration-300 group-hover:shadow-md group-hover:shadow-ink/10">
           <BlogCover
             src={blog.coverImage}
             alt={blog.title}
@@ -45,6 +45,19 @@ export function BlogCard({ blog, priority = false }: BlogCardProps) {
         <p className="mt-2 line-clamp-2 text-[14px] leading-relaxed text-muted">
           {getExcerpt(blog.content)}
         </p>
+
+        {blog.blogTags.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {blog.blogTags.slice(0, 3).map(({ tag }) => (
+              <span
+                key={tag.slug}
+                className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-muted"
+              >
+                #{tag.name}
+              </span>
+            ))}
+          </div>
+        ) : null}
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">

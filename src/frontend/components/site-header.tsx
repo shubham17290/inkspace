@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -29,11 +29,37 @@ const navItems = [
 export function SiteHeader({ user }: SiteHeaderProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Subtle elevation once the page scrolls under the sticky header.
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      setScrolled(window.scrollY > 8);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/92 backdrop-blur-md">
+    <header
+      className={cn(
+        "sticky top-0 z-40 border-b bg-paper/92 backdrop-blur-md transition-shadow duration-300",
+        scrolled
+          ? "border-line-strong shadow-[0_8px_30px_-18px_rgba(27,26,23,0.45)]"
+          : "border-line",
+      )}
+    >
       <div className="shell flex h-[72px] items-center justify-between gap-6">
         <Link
           href="/"
@@ -51,7 +77,7 @@ export function SiteHeader({ user }: SiteHeaderProps) {
             <Link
               key={item.href}
               href={item.href}
-              className="text-[13px] font-medium tracking-[0.01em] text-ink-soft transition-colors hover:text-accent"
+              className="relative text-[13px] font-medium tracking-[0.01em] text-ink-soft transition-colors after:absolute after:-bottom-1.5 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-accent after:transition-transform after:duration-300 hover:text-accent hover:after:scale-x-100"
             >
               {item.label}
             </Link>
