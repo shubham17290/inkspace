@@ -1,6 +1,7 @@
 "use server";
 
 import { getCurrentUser } from "@/backend/lib/session";
+import { isEmailVerificationRequired } from "@/backend/lib/env";
 import { prisma } from "@/backend/lib/prisma";
 import {
   issuePreviewLink,
@@ -47,7 +48,7 @@ export async function createPreviewLinkAction(
   // A preview link is unlisted publishing: anyone with the URL can read
   // the draft for 7 days. It must sit behind the same email-verification
   // gate as publishing, or unverified accounts could sidestep Phase 06.
-  if (!currentUser.emailVerifiedAt) {
+  if (isEmailVerificationRequired() && !currentUser.emailVerifiedAt) {
     return {
       success: false,
       message:

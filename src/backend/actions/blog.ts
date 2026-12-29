@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/backend/lib/session";
+import { isEmailVerificationRequired } from "@/backend/lib/env";
 import { prisma } from "@/backend/lib/prisma";
 import { sanitizeBlogContent } from "@/backend/lib/content";
 import { revalidatePublishedContent } from "@/backend/lib/public-cache";
@@ -293,7 +294,7 @@ export async function createBlogAction(
       fieldErrors: { tags: [normalizedTags.message] },
     };
   }
-  if (status === "PUBLISHED" && !currentUser.emailVerifiedAt) {
+  if (status === "PUBLISHED" && isEmailVerificationRequired() && !currentUser.emailVerifiedAt) {
     return {
       success: false,
       message:
@@ -407,7 +408,7 @@ export async function updateBlogAction(
       fieldErrors: { tags: [normalizedTags.message] },
     };
   }
-  if (status === "PUBLISHED" && !currentUser.emailVerifiedAt) {
+  if (status === "PUBLISHED" && isEmailVerificationRequired() && !currentUser.emailVerifiedAt) {
     return {
       success: false,
       message:

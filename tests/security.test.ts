@@ -7,7 +7,10 @@ import {
 } from "../src/backend/lib/rate-limit";
 import { detectImageType, verifyImageSignature } from "../src/backend/lib/image-signature";
 import { canUploadCover } from "../src/backend/lib/content";
-import { getProductionEnvIssues } from "../src/backend/lib/env";
+import {
+  getProductionEnvIssues,
+  isEmailVerificationRequired,
+} from "../src/backend/lib/env";
 
 /** Tiny 1x1 transparent PNG used for positive signature tests. */
 const PNG_1X1 = Buffer.from(
@@ -273,4 +276,13 @@ test("getProductionEnvIssues checks SITE_URL before APP_URL (runtime precedence)
     ),
     [],
   );
+});
+
+test("isEmailVerificationRequired defaults to required, false only opts out", () => {
+  assert.equal(isEmailVerificationRequired({}), true);
+  assert.equal(isEmailVerificationRequired({ REQUIRE_EMAIL_VERIFICATION: "true" }), true);
+  assert.equal(isEmailVerificationRequired({ REQUIRE_EMAIL_VERIFICATION: "false" }), false);
+  assert.equal(isEmailVerificationRequired({ REQUIRE_EMAIL_VERIFICATION: " FALSE " }), false);
+  // Anything unrecognized keeps the gate on (fail closed).
+  assert.equal(isEmailVerificationRequired({ REQUIRE_EMAIL_VERIFICATION: "no" }), true);
 });

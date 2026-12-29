@@ -19,6 +19,7 @@ import { EmptyState } from "@/frontend/components/empty-state";
 import { EmailVerificationBanner } from "@/frontend/components/email-verification-banner";
 import { Button } from "@/frontend/components/ui/button";
 import { getDashboardData } from "@/backend/lib/dashboard";
+import { isEmailVerificationRequired } from "@/backend/lib/env";
 import { parsePageParam } from "@/backend/lib/pagination";
 import { formatDate, pluralize } from "@/backend/lib/format";
 import { signOut } from "@/backend/auth";
@@ -228,7 +229,7 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      {!profile.emailVerifiedAt ? (
+      {isEmailVerificationRequired() && !profile.emailVerifiedAt ? (
         <section aria-label="Email verification" className="shell pt-8">
           <EmailVerificationBanner />
         </section>
