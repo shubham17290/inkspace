@@ -660,6 +660,7 @@ export function BlogEditor({
             </Button>
             <Link
               href="/"
+              onClick={handleBackClick}
               aria-label="InkSpace home"
               className="hidden rounded-sm sm:block"
             >

@@ -164,6 +164,20 @@ export function SiteHeader({ user }: SiteHeaderProps) {
                 >
                   Write a story
                 </Link>
+                <Link
+                  href="/dashboard/media"
+                  onClick={closeMenu}
+                  className="border-b border-line py-3.5 font-serif text-xl text-ink transition-colors hover:text-accent"
+                >
+                  Media library
+                </Link>
+                <Link
+                  href="/dashboard/settings"
+                  onClick={closeMenu}
+                  className="border-b border-line py-3.5 font-serif text-xl text-ink transition-colors hover:text-accent"
+                >
+                  Profile settings
+                </Link>
                 <div className="mt-4 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-ink">

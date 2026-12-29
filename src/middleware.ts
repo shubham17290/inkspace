@@ -27,5 +27,11 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next|api).*)"],
+  // Skip API routes (never need path headers), Next internals, and files
+  // that are not navigable pages (favicon, robots/sitemap/feed, static
+  // assets like /covers/*.svg) — running middleware on every cover-image
+  // request was wasted edge invocations for zero benefit.
+  matcher: [
+    "/((?!_next/static|_next/image|api|favicon.ico|sitemap.xml|robots.txt|feed.xml).*)",
+  ],
 };

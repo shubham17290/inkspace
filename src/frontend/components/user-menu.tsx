@@ -4,9 +4,11 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import {
   ChevronDown,
+  Images,
   LayoutDashboard,
   LogOut,
   PenLine,
+  Settings2,
 } from "lucide-react";
 import { AuthorAvatar } from "@/frontend/components/author-avatar";
 import {
@@ -63,6 +65,18 @@ export function UserMenu({ user }: UserMenuProps) {
           <Link href="/dashboard/new">
             <PenLine />
             New article
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/dashboard/media">
+            <Images />
+            Media library
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/dashboard/settings">
+            <Settings2 />
+            Profile settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

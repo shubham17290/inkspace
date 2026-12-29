@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowRight,
   Feather,
-  Search,
   SearchX,
   SlidersHorizontal,
   X
@@ -25,6 +24,8 @@ import {
   type BlogCategory
 } from "@/backend/lib/constants";
 import { pluralize } from "@/backend/lib/format";
+import { SearchForm } from "@/frontend/components/search-form";
+import { parsePageParam } from "@/backend/lib/pagination";
 import { cn } from "@/backend/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -211,13 +212,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
      query drives accurate totals instead of the old hard cap of 31,
      which made post #32+ unreachable by browsing. */
   const PAGE_SIZE = 30;
-  const rawPage = typeof params.page === "string" ? params.page : "";
-  // Strict digits only: parseInt would silently accept "2abc" or "2.9".
-  const parsedPage = /^\d+$/.test(rawPage) ? Number.parseInt(rawPage, 10) : NaN;
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage > 0
-      ? Math.min(parsedPage, 1000)
-      : 1;
+  const parsedPage = parsePageParam(params.page);
+  const requestedPage = parsedPage ? Math.min(parsedPage, 1000) : 1;
 
   const totalCount = await getCachedPublishedBlogsCount({
     query,
@@ -421,47 +417,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               </p>
             </div>
 
-            <form
-              action="/"
-              method="get"
-              role="search"
-              aria-label="Search stories and authors"
-              className="relative w-full lg:max-w-sm"
-            >
-              {category ? (
-                <input type="hidden" name="category" value={category} />
-              ) : null}
-              {tagSlug ? (
-                <input type="hidden" name="tag" value={tagSlug} />
-              ) : null}
-              {authorUsername ? (
-                <input type="hidden" name="author" value={authorUsername} />
-              ) : null}
-              <label htmlFor="site-search" className="sr-only">
-                Search stories and authors
-              </label>
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted"
-              />
-              <input
-                id="site-search"
-                name="q"
-                type="search"
-                autoComplete="off"
-                spellCheck={false}
-                defaultValue={query}
-                placeholder="Search stories and authors"
-                className="h-12 w-full rounded-full border border-line bg-surface pl-10 pr-24 text-sm text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-line-strong focus:ring-2 focus:ring-accent/20"
-              />
-              <Button
-                type="submit"
-                size="sm"
-                className="absolute right-1.5 top-1/2 h-9 -translate-y-1/2 px-4"
-              >
-                Search
-              </Button>
-            </form>
+            <SearchForm
+              query={query}
+              category={category || undefined}
+              tagSlug={tagSlug || undefined}
+              authorUsername={authorUsername || undefined}
+            />
           </div>
 
           <nav
