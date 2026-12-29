@@ -8,6 +8,7 @@ import { MediaActions } from "@/frontend/components/media/media-actions";
 import { getCurrentUser } from "@/backend/lib/session";
 import { resolveDashboardPath } from "@/backend/lib/request-path";
 import { getUserMediaPage } from "@/backend/lib/media";
+import { parsePageParam } from "@/backend/lib/pagination";
 import { formatDate } from "@/backend/lib/format";
 
 export const metadata: Metadata = {
@@ -46,8 +47,7 @@ export default async function MediaLibraryPage({ searchParams }: MediaPageProps)
   const user = await requireUser();
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const requestedPage =
-    typeof params.page === "string" ? Number.parseInt(params.page, 10) : undefined;
+  const requestedPage = parsePageParam(params.page);
 
   const { items, total, totalPages, page } = await getUserMediaPage(user.id, {
     page: requestedPage,

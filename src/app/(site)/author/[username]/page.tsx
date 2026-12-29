@@ -10,6 +10,7 @@ import {
   getCachedPublicAuthor,
 } from "@/backend/lib/authors";
 import { SITE_NAME, getSiteUrl } from "@/backend/lib/constants";
+import { parsePageParam } from "@/backend/lib/pagination";
 import { formatDate } from "@/backend/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -66,8 +67,7 @@ export default async function AuthorPage({
 }: AuthorPageProps) {
   const { username } = await params;
   const { page: rawPage } = await searchParams;
-  const requestedPage =
-    typeof rawPage === "string" ? Number.parseInt(rawPage, 10) : undefined;
+  const requestedPage = parsePageParam(rawPage);
 
   const data = await getCachedAuthorPublishedPage(username, { page: requestedPage });
   if (!data) {

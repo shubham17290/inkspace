@@ -19,6 +19,7 @@ import { EmptyState } from "@/frontend/components/empty-state";
 import { EmailVerificationBanner } from "@/frontend/components/email-verification-banner";
 import { Button } from "@/frontend/components/ui/button";
 import { getDashboardData } from "@/backend/lib/dashboard";
+import { parsePageParam } from "@/backend/lib/pagination";
 import { formatDate, pluralize } from "@/backend/lib/format";
 import { signOut } from "@/backend/auth";
 import { getCurrentUser } from "@/backend/lib/session";
@@ -161,10 +162,7 @@ export default async function DashboardPage({
 
   const params = await searchParams;
   const activeTab: Tab = isTab(params.tab) ? params.tab : "published";
-  const requestedPage =
-    typeof params.page === "string"
-      ? Number.parseInt(params.page, 10)
-      : undefined;
+  const requestedPage = parsePageParam(params.page);
 
   const { profile, blogs, publishedCount, draftsCount, page, totalPages } =
     await getDashboardData(user.id, { tab: activeTab, page: requestedPage });
