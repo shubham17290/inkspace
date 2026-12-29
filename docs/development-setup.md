@@ -12,7 +12,7 @@ the documented runbook behind the commands already in `README.md`.
 ## 1. Clone and install
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/shubham17290/inkspace.git
 cd inkspace
 npm install
 ```

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="InkSpace — stories worth keeping">
+  <rect width="1280" height="360" fill="#f6f2ea"/>
+  <rect x="0" y="352" width="1280" height="8" fill="#a6492a"/>
+  <g font-family="Georgia, 'Times New Roman', serif">
+    <rect x="96" y="104" width="72" height="72" rx="10" fill="#1c1917"/>
+    <text x="132" y="158" font-size="52" font-style="italic" font-weight="600" fill="#f6f2ea" text-anchor="middle">i</text>
+    <text x="196" y="162" font-size="84" font-weight="600" letter-spacing="-2" fill="#1c1917">Ink<tspan font-style="italic">Space</tspan></text>
+    <text x="100" y="238" font-size="30" font-style="italic" fill="#57534e">An independent editorial space for considered writing.</text>
+    <text x="100" y="292" font-size="19" font-family="Helvetica, Arial, sans-serif" letter-spacing="3" fill="#a6492a">WRITE · PUBLISH · BE READ</text>
+  </g>
+</svg>

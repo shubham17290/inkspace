@@ -2,6 +2,32 @@
   "name": "inkspace",
   "version": "1.0.0",
   "private": true,
+  "description": "InkSpace \u2014 an independent editorial blogging platform with a rich-text editor, drafts, media library, and safe publishing. Next.js, TypeScript, Prisma/PostgreSQL, Auth.js.",
+  "license": "MIT",
+  "author": {
+    "name": "Shubham Maurya",
+    "url": "https://github.com/shubham17290"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shubham17290/inkspace.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shubham17290/inkspace/issues"
+  },
+  "keywords": [
+    "blog",
+    "blogging-platform",
+    "nextjs",
+    "typescript",
+    "prisma",
+    "postgresql",
+    "authjs",
+    "tiptap",
+    "tailwindcss",
+    "rss",
+    "editorial"
+  ],
   "engines": {
     "node": ">=20"
   },
